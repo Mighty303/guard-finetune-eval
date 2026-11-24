@@ -12,7 +12,7 @@ From the repository root, run:
 python3 scripts/prepare_attack600.py
 ```
 
-Requirements are Python 3 and `curl`; no Python packages need to be installed for this step. The command downloads a pinned release, checks its SHA-256, validates the records, and writes local files. It reuses a verified local download on later runs.
+Requirements are Python 3.10+ and `curl`; no Python packages need to be installed for this step. The command downloads a pinned release, checks its SHA-256, validates the records, and writes local files. It reuses a verified local download on later runs.
 
 To use a previously downloaded copy:
 

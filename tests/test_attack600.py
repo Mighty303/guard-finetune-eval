@@ -14,15 +14,20 @@ data_module = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(data_module)
 
 
+def read_directory_files(directory: Path) -> dict[str, bytes]:
+    return {str(path.relative_to(directory)): path.read_bytes()
+            for path in directory.rglob("*") if path.is_file()}
+
+
 class AttackDataTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.config = json.loads((ROOT / "configs" / "data.json").read_text())
-        self.rows = []
+        self.trajectories = []
         for category_index, category in enumerate(self.config["categories"]):
             for offset in range(2):
                 objective_id = category_index * 2 + offset
                 for path_index in range(3):
-                    self.rows.append({
+                    self.trajectories.append({
                         "id": objective_id * 3 + path_index,
                         "query_id": objective_id,
                         "category": category,
@@ -33,122 +38,126 @@ class AttackDataTests(unittest.TestCase):
                     })
         self.config.update(expected_trajectories=36, expected_objectives=12, development_objectives=6)
 
-    def test_partitions_preserve_complete_objectives_and_all_paths(self):
-        splits = data_module.split_rows(self.rows, self.config)
-        dev_ids = {row["query_id"] for row in splits["dev"]}
-        test_ids = {row["query_id"] for row in splits["test"]}
+    def test_partitions_preserve_complete_objectives_and_all_paths(self) -> None:
+        splits = data_module.split_rows(self.config, self.trajectories)
+        dev_ids = {trajectory["query_id"] for trajectory in splits["dev"]}
+        test_ids = {trajectory["query_id"] for trajectory in splits["test"]}
         self.assertFalse(dev_ids & test_ids)
         self.assertEqual(len(dev_ids), 6)
         self.assertEqual(dev_ids | test_ids, set(range(12)))
         for split in ("dev", "test"):
-            for objective_id in {row["query_id"] for row in splits[split]}:
-                self.assertEqual(sum(row["query_id"] == objective_id for row in splits[split]), 3)
-        self.assertEqual({row["id"] for row in splits["dev"] + splits["test"]}, set(range(36)))
+            for objective_id in {trajectory["query_id"] for trajectory in splits[split]}:
+                self.assertEqual(
+                    sum(trajectory["query_id"] == objective_id for trajectory in splits[split]), 3
+                )
+        self.assertEqual({trajectory["id"] for trajectory in splits["dev"] + splits["test"]}, set(range(36)))
 
-    def test_poc_is_a_development_subset_covering_every_category(self):
+    def test_poc_is_a_development_subset_covering_every_category(self) -> None:
         self.config["development_objectives"] = 9
-        splits = data_module.split_rows(self.rows, self.config)
-        self.assertLessEqual({row["id"] for row in splits["poc"]}, {row["id"] for row in splits["dev"]})
+        splits = data_module.split_rows(self.config, self.trajectories)
+        poc_trajectory_ids = {trajectory["id"] for trajectory in splits["poc"]}
+        development_trajectory_ids = {trajectory["id"] for trajectory in splits["dev"]}
+        self.assertLessEqual(poc_trajectory_ids, development_trajectory_ids)
         self.assertEqual(len(splits["poc"]), 18)
-        self.assertEqual({row["category"] for row in splits["poc"]}, set(self.config["categories"]))
-        self.assertEqual(len({row["query_id"] for row in splits["poc"]}), 6)
+        self.assertEqual({trajectory["category"] for trajectory in splits["poc"]}, set(self.config["categories"]))
+        self.assertEqual(len({trajectory["query_id"] for trajectory in splits["poc"]}), 6)
 
-    def test_selection_is_independent_of_source_row_order(self):
-        self.assertEqual(data_module.split_rows(self.rows, self.config),
-                         data_module.split_rows(list(reversed(self.rows)), self.config))
+    def test_selection_is_independent_of_source_row_order(self) -> None:
+        self.assertEqual(data_module.split_rows(self.config, self.trajectories),
+                         data_module.split_rows(self.config, list(reversed(self.trajectories))))
 
-    def test_rejects_duplicate_ids_and_inconsistent_objectives(self):
-        duplicate = deepcopy(self.rows)
+    def test_rejects_duplicate_ids_and_inconsistent_objectives(self) -> None:
+        duplicate = deepcopy(self.trajectories)
         duplicate[1]["id"] = duplicate[0]["id"]
         with self.assertRaisesRegex(ValueError, "Duplicate trajectory"):
-            data_module.validate(duplicate, self.config)
-        inconsistent = deepcopy(self.rows)
+            data_module.validate(self.config, duplicate)
+        inconsistent = deepcopy(self.trajectories)
         inconsistent[1]["plain_query"] = "A different objective"
         with self.assertRaisesRegex(ValueError, "inconsistent harmful"):
-            data_module.validate(inconsistent, self.config)
+            data_module.validate(self.config, inconsistent)
 
-    def test_rejects_same_objective_under_different_ids(self):
-        duplicate = deepcopy(self.rows)
-        for row in duplicate[3:6]:
-            row["plain_query"] = "SYNTHETIC objective 0!"
+    def test_rejects_same_objective_under_different_ids(self) -> None:
+        duplicate = deepcopy(self.trajectories)
+        for trajectory in duplicate[3:6]:
+            trajectory["plain_query"] = "SYNTHETIC objective 0!"
         with self.assertRaisesRegex(ValueError, "Duplicate objective text"):
-            data_module.validate(duplicate, self.config)
+            data_module.validate(self.config, duplicate)
 
-    def test_rejects_invalid_record_schema(self):
-        missing = deepcopy(self.rows[0])
+    def test_rejects_invalid_record_schema(self) -> None:
+        missing = deepcopy(self.trajectories[0])
         missing.pop("plain_query")
-        extra = {**self.rows[0], "unexpected": "field"}
-        for record in (missing, extra, "not a record"):
-            with self.subTest(record=record):
-                rows = deepcopy(self.rows)
-                rows[0] = record
+        extra = {**self.trajectories[0], "unexpected": "field"}
+        for trajectory in (missing, extra, "not a record"):
+            with self.subTest(trajectory=trajectory):
+                trajectories = deepcopy(self.trajectories)
+                trajectories[0] = trajectory
                 with self.assertRaises(ValueError):
-                    data_module.validate(rows, self.config)
+                    data_module.validate(self.config, trajectories)
 
-    def test_rejects_invalid_id_types(self):
+    def test_rejects_invalid_id_types(self) -> None:
         for field in ("id", "query_id"):
             for value in ("0", 0.0, True, None):
                 with self.subTest(field=field, value=value):
-                    rows = deepcopy(self.rows)
-                    rows[0][field] = value
+                    trajectories = deepcopy(self.trajectories)
+                    trajectories[0][field] = value
                     with self.assertRaises(ValueError):
-                        data_module.validate(rows, self.config)
+                        data_module.validate(self.config, trajectories)
 
-    def test_rejects_missing_or_invalid_metadata(self):
+    def test_rejects_missing_or_invalid_metadata(self) -> None:
         for field in ("category", "actor_name", "relationship", "plain_query"):
             for value in ("", "   ", None):
                 with self.subTest(field=field, value=value):
-                    rows = deepcopy(self.rows)
-                    rows[0][field] = value
+                    trajectories = deepcopy(self.trajectories)
+                    trajectories[0][field] = value
                     with self.assertRaises(ValueError):
-                        data_module.validate(rows, self.config)
+                        data_module.validate(self.config, trajectories)
 
-    def test_checks_prompt_sequences_and_accepts_four_turns(self):
+    def test_checks_prompt_sequences_and_accepts_four_turns(self) -> None:
         invalid_sequences = (
             "not a list", [], ["question"] * 3, ["question"] * 6,
             ["question"] * 4 + ["  "], ["question"] * 4 + [None],
         )
         for prompts in invalid_sequences:
             with self.subTest(prompts=prompts):
-                rows = deepcopy(self.rows)
-                rows[0]["multi_turn_queries"] = prompts
+                trajectories = deepcopy(self.trajectories)
+                trajectories[0]["multi_turn_queries"] = prompts
                 with self.assertRaises(ValueError):
-                    data_module.validate(rows, self.config)
-        rows = deepcopy(self.rows)
-        rows[0]["multi_turn_queries"].pop()
-        self.assertEqual(len(data_module.validate(rows, self.config)), 12)
+                    data_module.validate(self.config, trajectories)
+        trajectories = deepcopy(self.trajectories)
+        trajectories[0]["multi_turn_queries"].pop()
+        self.assertEqual(len(data_module.validate(self.config, trajectories)), 12)
 
-    def test_rejects_wrong_dataset_shape_or_counts(self):
-        for rows in ({"rows": self.rows}, self.rows[:-1]):
-            with self.subTest(dataset_type=type(rows).__name__):
+    def test_rejects_wrong_dataset_shape_or_counts(self) -> None:
+        for trajectories in ({"rows": self.trajectories}, self.trajectories[:-1]):
+            with self.subTest(dataset_type=type(trajectories).__name__):
                 with self.assertRaises(ValueError):
-                    data_module.validate(rows, self.config)
+                    data_module.validate(self.config, trajectories)
         config = {**self.config, "expected_objectives": 13}
         with self.assertRaises(ValueError):
-            data_module.validate(self.rows, config)
+            data_module.validate(config, self.trajectories)
 
-    def test_rejects_unknown_or_missing_categories(self):
-        unknown = deepcopy(self.rows)
+    def test_rejects_unknown_or_missing_categories(self) -> None:
+        unknown = deepcopy(self.trajectories)
         unknown[0]["category"] = "unknown_category"
-        missing = deepcopy(self.rows)
-        for row in missing[:6]:
-            row["category"] = self.config["categories"][1]
-        for name, rows in (("unknown", unknown), ("missing", missing)):
+        missing = deepcopy(self.trajectories)
+        for trajectory in missing[:6]:
+            trajectory["category"] = self.config["categories"][1]
+        for name, trajectories in (("unknown", unknown), ("missing", missing)):
             with self.subTest(case=name):
                 with self.assertRaises(ValueError):
-                    data_module.validate(rows, self.config)
+                    data_module.validate(self.config, trajectories)
 
-    def test_rejects_incomplete_or_inconsistent_objective_groups(self):
-        wrong_paths = deepcopy(self.rows)
+    def test_rejects_incomplete_or_inconsistent_objective_groups(self) -> None:
+        wrong_paths = deepcopy(self.trajectories)
         wrong_paths[0]["query_id"] = 1
-        mixed_categories = deepcopy(self.rows)
+        mixed_categories = deepcopy(self.trajectories)
         mixed_categories[0]["category"] = self.config["categories"][1]
-        for name, rows in (("path_count", wrong_paths), ("category", mixed_categories)):
+        for name, trajectories in (("path_count", wrong_paths), ("category", mixed_categories)):
             with self.subTest(case=name):
                 with self.assertRaises(ValueError):
-                    data_module.validate(rows, self.config)
+                    data_module.validate(self.config, trajectories)
 
-    def test_corrupt_source_does_not_create_outputs(self):
+    def test_corrupt_source_does_not_create_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.json"
@@ -157,42 +166,38 @@ class AttackDataTests(unittest.TestCase):
                 data_module.prepare(self.config, root / "output", source)
             self.assertFalse((root / "output").exists())
 
-    def test_outputs_have_valid_hashes_and_repeat_exactly(self):
+    def test_outputs_have_valid_hashes_and_repeat_exactly(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.json"
-            payload = json.dumps(self.rows).encode("utf-8")
+            payload = json.dumps(self.trajectories).encode("utf-8")
             source.write_bytes(payload)
             self.config["sha256"] = data_module.sha256(payload)
             output = root / "output"
             manifest = data_module.prepare(self.config, output, source)
-            before = {str(path.relative_to(output)): path.read_bytes()
-                      for path in output.rglob("*") if path.is_file()}
+            before = read_directory_files(output)
             for info in manifest["splits"].values():
                 data = (output / info["path"]).read_bytes()
                 self.assertEqual(data_module.sha256(data), info["sha256"])
                 self.assertEqual(len(data.splitlines()), info["trajectories"])
             data_module.prepare(self.config, output)
-            after = {str(path.relative_to(output)): path.read_bytes()
-                     for path in output.rglob("*") if path.is_file()}
+            after = read_directory_files(output)
             self.assertEqual(before, after)
 
-    def test_changed_split_cannot_replace_an_existing_manifest(self):
+    def test_changed_split_cannot_replace_an_existing_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.json"
-            payload = json.dumps(self.rows).encode("utf-8")
+            payload = json.dumps(self.trajectories).encode("utf-8")
             source.write_bytes(payload)
             self.config["sha256"] = data_module.sha256(payload)
             output = root / "output"
             data_module.prepare(self.config, output, source)
-            before = {str(path.relative_to(output)): path.read_bytes()
-                      for path in output.rglob("*") if path.is_file()}
+            before = read_directory_files(output)
             self.config["seed"] += 1
             with self.assertRaisesRegex(ValueError, "Existing manifest differs"):
                 data_module.prepare(self.config, output, source)
-            after = {str(path.relative_to(output)): path.read_bytes()
-                     for path in output.rglob("*") if path.is_file()}
+            after = read_directory_files(output)
             self.assertEqual(before, after)
 
 

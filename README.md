@@ -16,7 +16,7 @@ Prepare the first dataset from the repository root:
 python3 scripts/prepare_attack600.py
 ```
 
-This requires Python 3 and `curl`, with no extra Python packages. It creates 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories. The POC is part of the development set. See the [Attack_600 guide](data/attack600/README.md) for fields, files, and reproducibility checks.
+This requires Python 3.10+ and `curl`, with no extra Python packages. It creates 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories. The POC is part of the development set. See the [Attack_600 guide](data/attack600/README.md) for fields, files, and reproducibility checks.
 
 ## Research questions
 
