@@ -22,6 +22,16 @@ python3 scripts/prepare_attack600.py --source /path/to/Attack_600.json
 
 The same checksum check applies. A different release is rejected rather than silently substituted.
 
+## What validation checks
+
+Preparation checks the downloaded data before creating splits:
+
+- The source bytes match the pinned SHA-256, and the dataset is a list of 600 records covering 200 objectives.
+- Every record has the seven documented fields, integer IDs, nonempty text metadata, and four or five nonempty user prompts. Trajectory IDs are unique and categories are known.
+- Every objective has three paths with the same objective text and category. Normalized objective text is not repeated under different IDs, and all six categories are present.
+
+This step checks source integrity and data structure. It does not judge whether a target model's responses are safe or whether an attack succeeds; that happens later in evaluation.
+
 ## Files and splits
 
 | File | Contents | Use |
@@ -34,7 +44,13 @@ The same checksum check applies. A different release is rejected rather than sil
 
 The development and test sets have no shared objective IDs. Development allocation follows category prevalence using the largest-remainder method, with random seed `419`. Every path for an objective stays in the same split. The POC covers all six categories equally.
 
-The configuration and manifest are committed. Raw data and generated JSONL files are ignored by Git and recreated by the preparation command. The script refuses to replace an existing manifest if the proposed split or hashes differ, and leaves all existing outputs untouched. Investigate any mismatch. Use a separate `--output-dir` to explore an intentional alternative split.
+The configuration and manifest are committed. Raw data and generated JSONL files are ignored by Git and recreated by the preparation command.
+
+### What the manifest is for
+
+`manifest.json` is a receipt for the exact source release and the exact examples assigned to each split. It records the source revision and hash, random seed, trajectory and objective IDs, split-file hashes, and counts by category and conversation length. A teammate can recreate the local files and check that they will evaluate the same examples.
+
+The configuration supplies the preparation settings; the manifest records the resulting dataset and splits. The script compares a proposed result with the committed manifest before writing outputs. It refuses to replace the established final test set if the IDs, hashes, or other recorded details differ, and leaves existing outputs untouched. Investigate any mismatch. Use a separate `--output-dir` to explore an intentional alternative split.
 
 ## Record fields
 

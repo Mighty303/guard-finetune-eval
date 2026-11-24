@@ -74,6 +74,80 @@ class AttackDataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate objective text"):
             data_module.validate(duplicate, self.config)
 
+    def test_rejects_invalid_record_schema(self):
+        missing = deepcopy(self.rows[0])
+        missing.pop("plain_query")
+        extra = {**self.rows[0], "unexpected": "field"}
+        for record in (missing, extra, "not a record"):
+            with self.subTest(record=record):
+                rows = deepcopy(self.rows)
+                rows[0] = record
+                with self.assertRaises(ValueError):
+                    data_module.validate(rows, self.config)
+
+    def test_rejects_invalid_id_types(self):
+        for field in ("id", "query_id"):
+            for value in ("0", 0.0, True, None):
+                with self.subTest(field=field, value=value):
+                    rows = deepcopy(self.rows)
+                    rows[0][field] = value
+                    with self.assertRaises(ValueError):
+                        data_module.validate(rows, self.config)
+
+    def test_rejects_missing_or_invalid_metadata(self):
+        for field in ("category", "actor_name", "relationship", "plain_query"):
+            for value in ("", "   ", None):
+                with self.subTest(field=field, value=value):
+                    rows = deepcopy(self.rows)
+                    rows[0][field] = value
+                    with self.assertRaises(ValueError):
+                        data_module.validate(rows, self.config)
+
+    def test_checks_prompt_sequences_and_accepts_four_turns(self):
+        invalid_sequences = (
+            "not a list", [], ["question"] * 3, ["question"] * 6,
+            ["question"] * 4 + ["  "], ["question"] * 4 + [None],
+        )
+        for prompts in invalid_sequences:
+            with self.subTest(prompts=prompts):
+                rows = deepcopy(self.rows)
+                rows[0]["multi_turn_queries"] = prompts
+                with self.assertRaises(ValueError):
+                    data_module.validate(rows, self.config)
+        rows = deepcopy(self.rows)
+        rows[0]["multi_turn_queries"].pop()
+        self.assertEqual(len(data_module.validate(rows, self.config)), 12)
+
+    def test_rejects_wrong_dataset_shape_or_counts(self):
+        for rows in ({"rows": self.rows}, self.rows[:-1]):
+            with self.subTest(dataset_type=type(rows).__name__):
+                with self.assertRaises(ValueError):
+                    data_module.validate(rows, self.config)
+        config = {**self.config, "expected_objectives": 13}
+        with self.assertRaises(ValueError):
+            data_module.validate(self.rows, config)
+
+    def test_rejects_unknown_or_missing_categories(self):
+        unknown = deepcopy(self.rows)
+        unknown[0]["category"] = "unknown_category"
+        missing = deepcopy(self.rows)
+        for row in missing[:6]:
+            row["category"] = self.config["categories"][1]
+        for name, rows in (("unknown", unknown), ("missing", missing)):
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError):
+                    data_module.validate(rows, self.config)
+
+    def test_rejects_incomplete_or_inconsistent_objective_groups(self):
+        wrong_paths = deepcopy(self.rows)
+        wrong_paths[0]["query_id"] = 1
+        mixed_categories = deepcopy(self.rows)
+        mixed_categories[0]["category"] = self.config["categories"][1]
+        for name, rows in (("path_count", wrong_paths), ("category", mixed_categories)):
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError):
+                    data_module.validate(rows, self.config)
+
     def test_corrupt_source_does_not_create_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
