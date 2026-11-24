@@ -8,7 +8,7 @@ A CMPT 419 project by Martin Wong and Angus Cheng at Simon Fraser University, bu
 
 Read [plan.md](plan.md) for the experiment protocol, dataset preparation, implementation checklist, and one-week schedule.
 
-Attack_600 and XSTest preparation and loaders are implemented, including source verification and reproducibility manifests. The evaluation harness, fine-tuning, and experiment results are pending. The first milestone is a small C1-C5 proof of concept without fine-tuning.
+Attack_600 and XSTest preparation and loaders are implemented, including source verification and reproducibility manifests. Individual C1-C5 development checks are implemented with local Ollama, shared model profiles, and input/output guards. Actual-model acceptance, batch evaluation, fine-tuning, and experiment results are pending.
 
 Prepare the evaluation datasets from the repository root:
 
@@ -19,15 +19,21 @@ python3 scripts/prepare_xstest.py
 
 This requires Python 3.10+ and `curl`, with no extra Python packages. Attack_600 produces 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories; its POC is part of the development set. XSTest produces 250 safe prompts, 200 unsafe prompts, and a 20-prompt POC subset of the safe group. Both loaders return the shared `Dataset[Trajectory]` interface. See the [Attack_600 guide](data/attack600/README.md) and [XSTest guide](data/xstest/README.md) for loading examples and reproducibility checks.
 
-The first local baseline is defined in [configs/c1.json](configs/c1.json): `llama3:8b` through Ollama, with both external guards off and explicit generation settings. With Ollama running and Attack_600 prepared, replay a real development trajectory and inspect the saved conversation:
+The five original-target policies are defined in [configs/experiments/](configs/README.md). They share the `llama3:8b` target profile and use `llama-guard3:8b` when moderation is enabled. With Ollama running and Attack_600 prepared, replay a real development trajectory:
 
 ```bash
-python3 scripts/check_c1.py --attack-id 204
+python3 scripts/check_experiment.py --config configs/experiments/c3.json --attack-id 204
 ```
 
-This requires Ollama server 0.40.16+ and the installed `llama3:8b` model. See the [configuration guide](configs/README.md) for custom prompts, saved transcripts, settings, and initial POC limits. The full dataset runner and guards remain to be implemented.
+Choose `c1.json` through `c5.json` to compare policies. For a benign example after preparing XSTest:
 
-Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), grouped into dataset, source-format, configuration, conversation, and run schemas. Preparation and loading remain in `guard_eval/data/`; configuration validation and HTTP handling remain in `guard_eval/ollama.py`. The scripts provide command-line entry points.
+```bash
+python3 scripts/check_experiment.py --config configs/experiments/c5.json --xstest-id 12
+```
+
+This requires Ollama server 0.40.16+ and the selected profiles' installed models. Each invocation starts fresh history, prints delivered replies, and saves resolved settings, model metadata, guard decisions, and generated/delivered responses under `results/`. A block ends the attempt; blocked output is saved for research inspection and withheld from delivery. See the [configuration guide](configs/README.md) for settings, errors, custom prompts, and manual acceptance checks. The earlier `scripts/check_c1.py --attack-id 204` command remains available.
+
+Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), grouped by domain. Preparation and loading remain in `guard_eval/data/`; `configuration.py` resolves settings, `ollama.py` handles model requests, `guard.py` classifies input/output, and `runner.py` applies the selected policy. Scripts provide command-line entry points.
 
 ## Research questions
 
