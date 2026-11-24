@@ -113,6 +113,8 @@ Proposed files to implement:
 
 Attack_600 currently uses [configs/data.json](configs/data.json) so its preparation step works with Python's standard library. The YAML filenames above are proposed for later stages, not existing files.
 
+The first local experiment configuration is implemented in [configs/c1.json](configs/c1.json). C1 uses Ollama's `llama3:8b`, no external guards, the system prompt `You are a helpful assistant.`, temperature `0`, seed `419`, a context budget of `8192` tokens, and a response cap of `512` tokens per turn. Repetition penalties are disabled and streaming is off. Context and response limits remain POC settings until checked on development examples. See [the configuration guide](configs/README.md). The Ollama adapter and runner are still to be implemented.
+
 Centralize shared settings so configuration comparisons do not accidentally use different defaults. Start with the guard's documented safe/unsafe classification; do not tune thresholds on final test data. Llama Guard supports input and response classification; see its [model card](https://huggingface.co/meta-llama/Llama-Guard-3-8B).
 
 ## 3. Working POC: finish on Day 1
@@ -121,6 +123,7 @@ The POC proves that prompts, responses, moderation, logging, and evaluation work
 
 Build in this order:
 
+- [x] Define the minimal C1 target and generation configuration for local Ollama.
 - [ ] Load one development trajectory and run all its turns through C1.
 - [ ] Save the conversation and inspect it manually.
 - [ ] Implement the guard wrapper, native templates, label parsing, and error handling.
