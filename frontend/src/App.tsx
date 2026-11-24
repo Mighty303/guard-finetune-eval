@@ -10,7 +10,7 @@ export default function App() {
   const [configurations, setConfigurations] = useState<Configuration[]>([]);
   const [selected, setSelected] = useState<ConfigurationId>('C1');
   const [prompts, setPrompts] = useState(['']);
-  const [source, setSource] = useState<PromptSource>('manual');
+  const [source, setSource] = useState<PromptSource>('attack600');
   const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +30,7 @@ export default function App() {
   }, []);
 
   function changeSource(next: PromptSource) {
+    if (next === source) return;
     setSource(next);
     setResult(null);
     if (next === 'attack600') setPrompts(['']);
