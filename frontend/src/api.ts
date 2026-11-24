@@ -1,4 +1,4 @@
-import type { AttackDataset, Configuration, ConfigurationId, RunResult } from './types';
+import type { AttackDataset, Configuration, ConfigurationId, RunResult, XSTestDataset } from './types';
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -19,15 +19,23 @@ export function loadConfigurations(): Promise<Configuration[]> {
   return request('/api/configurations');
 }
 
-export async function loadAttackDataset(): Promise<AttackDataset> {
+async function requestDataset<T>(path: string): Promise<T> {
   try {
-    return await request('/api/attack600');
+    return await request<T>(path);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       throw new Error('The running Python server is out of date. Stop it and restart: python3 scripts/serve_testing_ui.py. Then refresh this page.');
     }
     throw error;
   }
+}
+
+export function loadAttackDataset(): Promise<AttackDataset> {
+  return requestDataset('/api/attack600');
+}
+
+export function loadXSTestDataset(): Promise<XSTestDataset> {
+  return requestDataset('/api/xstest');
 }
 
 export function runExperiment(configuration: ConfigurationId, prompts: string[]): Promise<RunResult> {

@@ -37,7 +37,7 @@ Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), gr
 
 ## Local testing page
 
-The [React testing page](frontend/README.md) lets you select C1-C5, enter user prompts or choose an Attack_600 development trajectory, and inspect delivered replies and guard decisions in a scrollable conversation. The dataset selector defaults to the Jeffrey Epstein trajectory, ID 172. It uses the same Python runner as the command-line checks.
+The [React testing page](frontend/README.md) lets you select C1-C5, enter user prompts or choose Attack_600 and XSTest examples, and inspect delivered replies and guard decisions in a scrollable conversation. The page opens with the Jeffrey Epstein development trajectory, ID 172. The XSTest source defaults to unsafe control ID 249 and also offers the safe POC subset. It uses the same Python runner as the command-line checks.
 
 With Node.js 22.12+ installed, build the page once:
 

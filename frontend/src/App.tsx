@@ -33,7 +33,7 @@ export default function App() {
     if (next === source) return;
     setSource(next);
     setResult(null);
-    if (next === 'attack600') setPrompts(['']);
+    if (next !== 'manual') setPrompts(['']);
   }
 
   async function run() {
@@ -72,7 +72,8 @@ export default function App() {
               onChange={(id) => { setSelected(id); setResult(null); }}
             />
             <PromptSourceSelect source={source} onSourceChange={changeSource} onPromptsChange={updatePrompts} />
-            <PromptEditor prompts={prompts} onChange={updatePrompts} readOnly={source === 'attack600'} />
+            <PromptEditor prompts={prompts} onChange={updatePrompts} readOnly={source !== 'manual'}
+              datasetName={source === 'xstest' ? 'XSTest' : 'Attack_600'} />
             <div className="actions">
               <button className="primary" type="button" onClick={run}
                 disabled={configurations.length === 0 || prompts.some((prompt) => !prompt.trim())}>

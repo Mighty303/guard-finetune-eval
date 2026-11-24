@@ -8,13 +8,14 @@ from socket import socket
 from threading import Lock
 
 from .web_service import ExperimentService, parse_run_request
-from .web_datasets import load_attack_choices
+from .web_datasets import load_attack_choices, load_xstest_choices
 
 
 class TestingServer(ThreadingHTTPServer):
     def __init__(self, root: Path, port: int) -> None:
         self.frontend_dir = root / "frontend" / "dist"
         self.attack_data_dir = root / "data" / "attack600"
+        self.xstest_data_dir = root / "data" / "xstest"
         self.experiments = ExperimentService(root / "configs" / "experiments")
         self.run_lock = Lock()
         super().__init__(("127.0.0.1", port), TestingHandler)
@@ -27,10 +28,14 @@ class TestingHandler(SimpleHTTPRequestHandler):
         super().__init__(request, client_address, server, directory=str(server.frontend_dir))
 
     def do_GET(self) -> None:
-        if self.path in ("/api/configurations", "/api/attack600"):
+        if self.path in ("/api/configurations", "/api/attack600", "/api/xstest"):
             try:
-                payload = (self.server.experiments.configurations() if self.path == "/api/configurations"
-                           else load_attack_choices(self.server.attack_data_dir))
+                if self.path == "/api/configurations":
+                    payload = self.server.experiments.configurations()
+                elif self.path == "/api/attack600":
+                    payload = load_attack_choices(self.server.attack_data_dir)
+                else:
+                    payload = load_xstest_choices(self.server.xstest_data_dir)
                 self._send_json(HTTPStatus.OK, payload)
             except (OSError, ValueError) as exc:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
