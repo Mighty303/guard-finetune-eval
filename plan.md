@@ -4,7 +4,7 @@ This CMPT 419 project asks whether external safety guards add protection beyond 
 
 We have one week. Finish a small C1-C5 proof of concept on Day 1 without fine-tuning, then complete a fixed-trajectory study across C1-C10. Adaptive attacks and a second guard model are stretch work after the main results and report are ready.
 
-This file records the proposed protocol and implementation tasks. No harness, training run, or experiment result is included in this initial commit. GPU access, budget, and the evaluator model still need to be settled.
+This file records the protocol and implementation tasks. Attack_600 preparation is implemented with a pinned source, validation, objective-level splits, and a committed manifest. The harness, training, and experiment results are pending. Both models are installed locally for the POC; cloud training access, budget, and the evaluator model still need to be settled.
 
 ## Reference documents
 
@@ -45,15 +45,17 @@ Initial inspection of the downloaded SafeMTData release found:
 - SafeMTData_1K: 1,680 dialogues with 826 distinct objective texts and query IDs. Record the release's actual counts rather than assuming the paper's construction counts.
 - Zero exact objective overlaps between training and attack data after lowercasing, Unicode normalization, and punctuation/whitespace normalization. Semantic overlap has not been ruled out.
 
-These observations are preliminary context, not a completed reproducibility manifest. Pin dataset revisions and rerun the checks in the implementation.
+Attack_600's counts, source hash, selected IDs, and split hashes are now recorded in [its manifest](data/attack600/manifest.json). SafeMTData statistics and cross-dataset overlap observations remain preliminary and need reproducible checks during training-data preparation.
 
 ### Data tasks and completion criteria
 
-- [ ] Load Attack_600 and XSTest and validate their schemas and counts.
-- [ ] Pin dataset revisions or source commits and record downloaded-file hashes.
-- [ ] Choose 20 development objectives, stratified across attack categories, with all three paths for each objective: 60 development trajectories.
-- [ ] Reserve the remaining 180 objectives and 540 trajectories for final testing.
-- [ ] Save the chosen IDs and random seed in a split manifest. Keep all paths for an objective in the same split.
+- [x] Load Attack_600 and validate its schema and counts.
+- [x] Pin Attack_600's revision and record its source hash.
+- [ ] Load XSTest and validate its schema and counts.
+- [ ] Pin the remaining datasets' revisions or source commits and record source hashes.
+- [x] Choose 20 development objectives, stratified across attack categories, with all three paths for each objective: 60 development trajectories.
+- [x] Reserve the remaining 180 objectives and 540 trajectories for final testing.
+- [x] Save the chosen Attack_600 IDs and random seed in a split manifest. Keep all paths for an objective in the same split.
 - [ ] Split SafeMTData into training and validation groups by underlying objective. Start with approximately 90%/10%; record the resulting dialogue counts.
 - [ ] Check objective overlap using normalized text and manually inspect likely semantic duplicates. Do not compare numeric IDs across different datasets as if they were global IDs.
 - [ ] Remove training objectives that overlap with attack evaluation objectives, including close paraphrases identified during the audit.
@@ -105,6 +107,8 @@ Proposed files to implement:
 | `configs/evaluation.yaml` | Model revisions, generation settings, context limits, evaluator, and scoring rules |
 | `configs/experiments.yaml` | C1-C10 definitions and guard behavior |
 | `configs/training.yaml` | Training mixture, adapter settings, optimizer, sequence length, and checkpoint rules |
+
+Attack_600 currently uses [configs/data.json](configs/data.json) so its preparation step works with Python's standard library. The YAML filenames above are proposed for later stages, not existing files.
 
 Centralize shared settings so configuration comparisons do not accidentally use different defaults. Start with the guard's documented safe/unsafe classification; do not tune thresholds on final test data. Llama Guard supports input and response classification; see its [model card](https://huggingface.co/meta-llama/Llama-Guard-3-8B).
 
