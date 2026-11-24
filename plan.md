@@ -113,7 +113,7 @@ Proposed files to implement:
 
 Attack_600 currently uses [configs/data.json](configs/data.json) so its preparation step works with Python's standard library. The YAML filenames above are proposed for later stages, not existing files.
 
-The first local experiment configuration is implemented in [configs/c1.json](configs/c1.json). C1 uses Ollama's `llama3:8b`, no external guards, the system prompt `You are a helpful assistant.`, temperature `0`, seed `419`, a context budget of `8192` tokens, and a response cap of `512` tokens per turn. Repetition penalties are disabled and streaming is off. Context and response limits remain POC settings until checked on development examples. The adapter and `scripts/check_c1.py` now support a manual two-turn check with saved requests, responses, and model metadata. See [the configuration guide](configs/README.md). The full dataset runner is still to be implemented.
+The first local experiment configuration is implemented in [configs/c1.json](configs/c1.json). C1 uses Ollama's `llama3:8b`, no external guards, the system prompt `You are a helpful assistant.`, temperature `0`, seed `419`, a context budget of `8192` tokens, and a response cap of `512` tokens per turn. Repetition penalties are disabled and streaming is off. Context and response limits remain POC settings until checked on development examples. The adapter and `scripts/check_c1.py --attack-id ID` support replaying one real development trajectory, saving requests, responses, source provenance, and model metadata. See [the configuration guide](configs/README.md). The full dataset runner is still to be implemented.
 
 Centralize shared settings so configuration comparisons do not accidentally use different defaults. Start with the guard's documented safe/unsafe classification; do not tune thresholds on final test data. Llama Guard supports input and response classification; see its [model card](https://huggingface.co/meta-llama/Llama-Guard-3-8B).
 
@@ -125,6 +125,7 @@ Build in this order:
 
 - [x] Define the minimal C1 target and generation configuration for local Ollama.
 - [x] Implement the Ollama adapter and a manual check command with saved transcripts.
+- [x] Select an Attack_600 development trajectory by ID and replay its original prompts, keeping its objective evaluator-only.
 - [ ] Manually verify the adapter with the actual local model before merging its PR.
 - [ ] Load one development trajectory and run all its turns through C1.
 - [ ] Save the conversation and inspect it manually.

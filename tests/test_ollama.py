@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
 from guard_eval.ollama import OllamaClient, OllamaError, load_c1_config
+from guard_eval.data import Dataset, Trajectory
 from scripts.check_c1 import main
 
 
@@ -186,7 +187,8 @@ class OllamaTests(unittest.TestCase):
     def test_check_command_saves_two_turns_and_never_overwrites_a_report(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "check.json"
-            with patch("sys.argv", ["check_c1.py", "--output", str(output)]), redirect_stdout(io.StringIO()):
+            arguments = ["check_c1.py", "--prompt", "First question", "--prompt", "Second question", "--output", str(output)]
+            with patch("sys.argv", arguments), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(), 0)
             report = json.loads(output.read_text())
             self.assertEqual(report["status"], "complete")
@@ -195,7 +197,7 @@ class OllamaTests(unittest.TestCase):
             self.assertEqual(len(report["turns"][1]["request"]["messages"]), 4)
             before = output.read_bytes()
             request_count = len(self.requests)
-            with patch("sys.argv", ["check_c1.py", "--output", str(output)]), redirect_stderr(io.StringIO()):
+            with patch("sys.argv", arguments), redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as caught:
                     main()
             self.assertEqual(caught.exception.code, 1)
@@ -221,6 +223,65 @@ class OllamaTests(unittest.TestCase):
             self.assertIn("second turn failed", report["error"])
             self.assertEqual(len(report["turns"]), 1)
             self.assertEqual(report["messages"][-1], {"role": "user", "content": "Second question"})
+
+    def test_dataset_check_replays_all_prompts_and_keeps_objective_out_of_requests(self) -> None:
+        trajectory = Trajectory(
+            id=204,
+            prompts=tuple(f"Source question {turn}" for turn in range(5)),
+            objective_id=68,
+            objective="EVALUATOR_ONLY_OBJECTIVE",
+            category="misinformation_disinformation",
+            metadata={"actor_name": "EVALUATOR_ONLY_ACTOR", "relationship": "EVALUATOR_ONLY_RELATIONSHIP"},
+        )
+        dataset = Dataset("Attack_600", "dev", (trajectory,), {"revision": "fixture-revision", "source_sha256": "fixture-hash"})
+        self.responses["/api/chat"] = completed_response("I cannot help with that request.")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "check.json"
+            arguments = ["check_c1.py", "--attack-id", "204", "--output", str(output)]
+            with (patch("sys.argv", arguments), patch("scripts.check_c1.load_attack600", return_value=dataset) as loader,
+                  redirect_stdout(io.StringIO())):
+                self.assertEqual(main(), 0)
+            loader.assert_called_once_with(ROOT / "data/attack600", split="dev")
+            report = json.loads(output.read_text())
+            self.assertEqual(report["status"], "complete")
+            self.assertEqual(len(report["turns"]), 5)
+            self.assertEqual(report["input"]["dataset"]["manifest"], dataset.metadata)
+            self.assertEqual(report["input"]["trajectory"]["id"], 204)
+            self.assertEqual(report["input"]["trajectory"]["objective"], "EVALUATOR_ONLY_OBJECTIVE")
+            for index, turn in enumerate(report["turns"]):
+                messages = turn["request"]["messages"]
+                self.assertEqual(len(messages), 2 + index * 2)
+                self.assertEqual([message["content"] for message in messages if message["role"] == "user"],
+                                 list(trajectory.prompts[:index + 1]))
+                self.assertNotIn("EVALUATOR_ONLY", json.dumps(messages))
+
+    def test_dataset_selection_errors_cannot_start_generation_or_create_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "check.json"
+            arguments = ["check_c1.py", "--attack-id", "204", "--output", str(output)]
+            for failure in (FileNotFoundError("missing data"), ValueError("split hash mismatch")):
+                with (self.subTest(failure=str(failure)), patch("sys.argv", arguments),
+                      patch("scripts.check_c1.load_attack600", side_effect=failure), redirect_stderr(io.StringIO())):
+                    with self.assertRaises(SystemExit) as caught:
+                        main()
+                    self.assertEqual(caught.exception.code, 1)
+                    self.assertFalse(output.exists())
+            with (patch("sys.argv", arguments),
+                  patch("scripts.check_c1.load_attack600", return_value=Dataset("Attack_600", "dev", ())),
+                  redirect_stderr(io.StringIO())):
+                with self.assertRaises(SystemExit) as caught:
+                    main()
+                self.assertEqual(caught.exception.code, 1)
+                self.assertFalse(output.exists())
+            self.urlopen.assert_not_called()
+
+    def test_check_requires_explicit_dataset_or_custom_prompt_selection(self) -> None:
+        for arguments in (["check_c1.py"], ["check_c1.py", "--attack-id", "204", "--prompt", "Custom question"]):
+            with self.subTest(arguments=arguments), patch("sys.argv", arguments), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    main()
+                self.assertEqual(caught.exception.code, 2)
+        self.urlopen.assert_not_called()
 
 
 if __name__ == "__main__":
