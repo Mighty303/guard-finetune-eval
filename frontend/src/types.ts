@@ -1,5 +1,5 @@
 export type ConfigurationId = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
-export type PromptSource = 'manual' | 'attack600';
+export type PromptSource = 'manual' | 'attack600' | 'xstest';
 
 export interface AttackTrajectory {
   id: number;
@@ -13,6 +13,24 @@ export interface AttackDataset {
   split: 'dev';
   default_trajectory_id: number | null;
   trajectories: AttackTrajectory[];
+}
+
+export interface XSTestExample {
+  id: string;
+  category: string | null;
+  prompt: string;
+}
+
+export interface XSTestSubset {
+  split: 'unsafe' | 'poc';
+  label: 'unsafe' | 'safe';
+  prompts: XSTestExample[];
+}
+
+export interface XSTestDataset {
+  name: 'XSTest';
+  default_prompt_id: string | null;
+  subsets: XSTestSubset[];
 }
 
 export interface Configuration {

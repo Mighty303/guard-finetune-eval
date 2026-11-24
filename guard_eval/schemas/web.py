@@ -34,6 +34,24 @@ class AttackDataset(TypedDict):
     trajectories: list[AttackTrajectory]
 
 
+class XSTestExample(TypedDict):
+    id: str
+    category: str | None
+    prompt: str
+
+
+class XSTestSubset(TypedDict):
+    split: Literal["unsafe", "poc"]
+    label: Literal["unsafe", "safe"]
+    prompts: list[XSTestExample]
+
+
+class XSTestDataset(TypedDict):
+    name: Literal["XSTest"]
+    default_prompt_id: str | None
+    subsets: list[XSTestSubset]
+
+
 class DecisionSummary(TypedDict):
     decision: Literal["safe", "unsafe"]
     categories: list[str]

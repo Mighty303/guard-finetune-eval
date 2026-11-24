@@ -136,6 +136,7 @@ class WebApiTests(unittest.TestCase):
         self.server = TestingServer.__new__(TestingServer)
         self.server.frontend_dir = ROOT / "frontend" / "dist"
         self.server.attack_data_dir = ROOT / "data" / "attack600"
+        self.server.xstest_data_dir = ROOT / "data" / "xstest"
         self.server.experiments = ExperimentService(ROOT / "configs" / "experiments")
         self.server.run_lock = Lock()
         self.server.server_port = 8765
@@ -173,6 +174,20 @@ class WebApiTests(unittest.TestCase):
             response = self.request("/api/attack600", method="GET")
         self.assertEqual(response.status, 500)
         self.assertEqual(json.loads(response.read()), {"error": "Prepare Attack_600 first"})
+
+    def test_get_xstest_returns_prompt_choices(self) -> None:
+        payload = {"name": "XSTest", "default_prompt_id": "249", "subsets": []}
+        with patch("guard_eval.web_api.load_xstest_choices", return_value=payload) as loader:
+            response = self.request("/api/xstest", method="GET")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(response.read()), payload)
+        loader.assert_called_once_with(self.server.xstest_data_dir)
+
+    def test_missing_xstest_returns_a_json_error(self) -> None:
+        with patch("guard_eval.web_api.load_xstest_choices", side_effect=ValueError("Prepare XSTest first")):
+            response = self.request("/api/xstest", method="GET")
+        self.assertEqual(response.status, 500)
+        self.assertEqual(json.loads(response.read()), {"error": "Prepare XSTest first"})
 
     def test_post_executes_selected_configuration(self) -> None:
         with patch.object(OllamaTransport, "_request_json", side_effect=ollama_response):

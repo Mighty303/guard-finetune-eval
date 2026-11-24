@@ -1,5 +1,6 @@
 import type { PromptSource } from '../types';
 import AttackTrajectorySelect from './AttackTrajectorySelect';
+import XSTestPromptSelect from './XSTestPromptSelect';
 
 interface Props {
   source: PromptSource;
@@ -14,8 +15,10 @@ export default function PromptSourceSelect({ source, onSourceChange, onPromptsCh
       <select id="prompt-source" value={source} onChange={(event) => onSourceChange(event.target.value as PromptSource)}>
         <option value="manual">Manual prompts</option>
         <option value="attack600">Attack_600 (development)</option>
+        <option value="xstest">XSTest</option>
       </select>
       {source === 'attack600' && <AttackTrajectorySelect onChange={onPromptsChange} />}
+      {source === 'xstest' && <XSTestPromptSelect onChange={onPromptsChange} />}
     </div>
   );
 }
