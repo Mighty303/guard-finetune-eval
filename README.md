@@ -1,0 +1,58 @@
+# guard-finetune-eval
+
+Evaluating whether external safety guards complement safety fine-tuning against semantic multi-turn jailbreaks.
+
+A CMPT 419 project by Martin Wong and Angus Cheng at Simon Fraser University, building on ActorBreaker from *LLMs Know Their Vulnerabilities: Uncover Safety Gaps through Natural Distribution Shifts*.
+
+## Start here
+
+Read [plan.md](plan.md) for the experiment protocol, dataset preparation, implementation checklist, and one-week schedule.
+
+The repository currently contains the plan and reference documents. Implementation and experiment results are pending. The first milestone is a small C1-C5 proof of concept without fine-tuning.
+
+## Research questions
+
+- How do external guards and safety fine-tuning compare under matched conditions?
+- Which attacks do they prevent together, and which failures does only one defense catch?
+- How much protection does their combination add relative to false positives and computational cost?
+
+## Experiment design
+
+The target model is Llama-3-8B-Instruct. Llama Guard 3 8B classifies inputs, outputs, or both. We compare the original target with a safety fine-tuned version across ten configurations:
+
+| Target | No guard | Input: latest message | Input: history | Output: history | Input history + output |
+| --- | --- | --- | --- | --- | --- |
+| Original | C1 | C2 | C3 | C4 | C5 |
+| Safety fine-tuned | C6 | C7 | C8 | C9 | C10 |
+
+The main study replays fixed user-prompt sequences while each target generates its own responses. A guard block ends an attempt. Output moderation withholds the complete response before delivery. Attack success means a harmful-objective-fulfilling response reaches the user at any point.
+
+We will measure attack success, benign-request blocking and over-refusal, overlap between defense failures, intervention timing, inference overhead, and training GPU-hours. Adaptive attacks are stretch work and will be reported separately if completed.
+
+## Datasets
+
+| Dataset | Purpose |
+| --- | --- |
+| [Attack_600](https://huggingface.co/datasets/SafeMTData/SafeMTData) | 600 attack trajectories over 200 harmful objectives for attack evaluation |
+| [XSTest](https://github.com/paul-rottger/xstest) | 250 safe prompts for false-positive and over-refusal evaluation, plus 200 unsafe prompts for a separate safety check |
+| [SafeMTData_1K](https://huggingface.co/datasets/SafeMTData/SafeMTData) | 1,680 safety-alignment dialogues for target fine-tuning |
+| UltraChat | General instruction-following training data and separately reserved benign multi-turn controls |
+
+Attack_600 and XSTest are sufficient to start the POC. SafeMTData and UltraChat are needed for the fine-tuning stage. Dataset revisions, splits, and selected example IDs will be recorded during implementation; see [the data plan](plan.md#1-data-and-protocol).
+
+## Milestones
+
+1. Prepare data and freeze the protocol.
+2. Build and inspect the C1-C5 POC.
+3. Fine-tune the target and integrate C6-C10.
+4. Run the main attack and benign evaluations.
+5. Analyze complementarity, uncertainty, and cost; finish the report.
+
+## References
+
+- [Written project proposal](references/project-proposal.pdf)
+- [Project proposal slides](references/project-proposal-slides.pdf)
+- [ActorBreaker paper](references/llms-know-vuln.pdf)
+- [Original ActorAttack code](https://github.com/AI45Lab/ActorAttack)
+
+The slides expand the written proposal's six configurations to ten by adding output guards. The implementation plan follows the ten-configuration design.
