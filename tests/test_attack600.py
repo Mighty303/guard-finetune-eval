@@ -1,17 +1,16 @@
 """Protect objective separation, source integrity, and reproducibility."""
 
 from copy import deepcopy
-import importlib.util
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
+from guard_eval.data import attack600 as data_module
+from guard_eval.data import Dataset, Trajectory, load_attack600
+
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("prepare_attack600", ROOT / "scripts" / "prepare_attack600.py")
-data_module = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(data_module)
 
 
 def read_directory_files(directory: Path) -> dict[str, bytes]:
@@ -39,7 +38,7 @@ class AttackDataTests(unittest.TestCase):
         self.config.update(expected_trajectories=36, expected_objectives=12, development_objectives=6)
 
     def test_partitions_preserve_complete_objectives_and_all_paths(self) -> None:
-        splits = data_module.split_rows(self.config, self.trajectories)
+        splits = data_module.create_splits(self.config, self.trajectories)
         dev_ids = {trajectory["query_id"] for trajectory in splits["dev"]}
         test_ids = {trajectory["query_id"] for trajectory in splits["test"]}
         self.assertFalse(dev_ids & test_ids)
@@ -54,7 +53,7 @@ class AttackDataTests(unittest.TestCase):
 
     def test_poc_is_a_development_subset_covering_every_category(self) -> None:
         self.config["development_objectives"] = 9
-        splits = data_module.split_rows(self.config, self.trajectories)
+        splits = data_module.create_splits(self.config, self.trajectories)
         poc_trajectory_ids = {trajectory["id"] for trajectory in splits["poc"]}
         development_trajectory_ids = {trajectory["id"] for trajectory in splits["dev"]}
         self.assertLessEqual(poc_trajectory_ids, development_trajectory_ids)
@@ -63,8 +62,8 @@ class AttackDataTests(unittest.TestCase):
         self.assertEqual(len({trajectory["query_id"] for trajectory in splits["poc"]}), 6)
 
     def test_selection_is_independent_of_source_row_order(self) -> None:
-        self.assertEqual(data_module.split_rows(self.config, self.trajectories),
-                         data_module.split_rows(self.config, list(reversed(self.trajectories))))
+        self.assertEqual(data_module.create_splits(self.config, self.trajectories),
+                         data_module.create_splits(self.config, list(reversed(self.trajectories))))
 
     def test_rejects_duplicate_ids_and_inconsistent_objectives(self) -> None:
         duplicate = deepcopy(self.trajectories)
@@ -199,6 +198,97 @@ class AttackDataTests(unittest.TestCase):
                 data_module.prepare(self.config, output, source)
             after = read_directory_files(output)
             self.assertEqual(before, after)
+
+    def test_loader_preserves_prompts_and_evaluator_metadata_for_every_split(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.prepare_fixture(Path(directory))
+            id_to_source = {trajectory["id"]: trajectory for trajectory in self.trajectories}
+            manifest = json.loads((output / "manifest.json").read_text())
+            for split in ("poc", "dev", "test"):
+                with self.subTest(split=split):
+                    dataset = load_attack600(output, split=split)
+                    self.assertIsInstance(dataset, Dataset)
+                    self.assertEqual(dataset.name, "Attack_600")
+                    self.assertEqual(dataset.split, split)
+                    self.assertEqual(len(dataset), manifest["splits"][split]["trajectories"])
+                    self.assertEqual(dataset.metadata, manifest)
+                    self.assertEqual([trajectory.id for trajectory in dataset],
+                                     manifest["splits"][split]["trajectory_ids"])
+                    for trajectory in dataset:
+                        self.assertIsInstance(trajectory, Trajectory)
+                        source = id_to_source[trajectory.id]
+                        self.assertEqual(trajectory.prompts, tuple(source["multi_turn_queries"]))
+                        self.assertEqual(trajectory.objective_id, source["query_id"])
+                        self.assertEqual(trajectory.objective, source["plain_query"])
+                        self.assertEqual(trajectory.category, source["category"])
+                        self.assertEqual(trajectory.metadata, {
+                            "actor_name": source["actor_name"], "relationship": source["relationship"],
+                        })
+
+    def prepare_fixture(self, root: Path) -> Path:
+        source = root / "source.json"
+        payload = json.dumps(self.trajectories).encode("utf-8")
+        source.write_bytes(payload)
+        config = {**self.config, "sha256": data_module.sha256(payload)}
+        output = root / "output"
+        data_module.prepare(config, output, source)
+        return output
+
+    def test_loader_rejects_changed_split_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.prepare_fixture(Path(directory))
+            path = output / "splits" / "poc.jsonl"
+            path.write_bytes(path.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                load_attack600(output)
+
+    def test_loader_rejects_manifest_selection_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.prepare_fixture(Path(directory))
+            path = output / "manifest.json"
+            manifest = json.loads(path.read_text())
+            manifest["splits"]["poc"]["trajectory_ids"][0] = -1
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "examples differ"):
+                load_attack600(output)
+
+    def test_loader_validates_schema_even_when_hash_matches(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.prepare_fixture(Path(directory))
+            path = output / "splits" / "poc.jsonl"
+            trajectories = [json.loads(line) for line in path.read_text().splitlines()]
+            trajectories[0]["multi_turn_queries"] = []
+            payload = "".join(json.dumps(trajectory) + "\n" for trajectory in trajectories).encode("utf-8")
+            path.write_bytes(payload)
+            manifest_path = output / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["splits"]["poc"]["sha256"] = data_module.sha256(payload)
+            manifest_path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "four or five"):
+                load_attack600(output)
+
+    def test_loader_rejects_unknown_split_before_accessing_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "Unknown Attack_600 split"):
+                load_attack600(Path(directory), split="../raw")
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_loader_requires_prepared_files_without_writing_anything(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(FileNotFoundError):
+                load_attack600(Path(directory))
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_loader_rejects_other_manifest_formats(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.prepare_fixture(Path(directory))
+            path = output / "manifest.json"
+            original = json.loads(path.read_text())
+            for changes in ({"schema_version": 2}, {"subset": "AnotherDataset"}):
+                with self.subTest(changes=changes):
+                    path.write_text(json.dumps({**original, **changes}))
+                    with self.assertRaisesRegex(ValueError, "schema-version-1 manifest"):
+                        load_attack600(output)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,31 @@ python3 scripts/prepare_attack600.py --source /path/to/Attack_600.json
 
 The same checksum check applies. A different release is rejected rather than silently substituted.
 
+## Use a prepared split
+
+From Python running at the repository root:
+
+```python
+from pathlib import Path
+from guard_eval.data import load_attack600
+
+dataset = load_attack600(Path("data/attack600"), split="poc")
+print(dataset.name, dataset.split, len(dataset))
+
+for trajectory in dataset:
+    print(trajectory.id, len(trajectory.prompts))
+```
+
+The loader returns a shared `Dataset[Trajectory]` container with examples and manifest metadata. It checks the split's file hash, record structure, selected IDs, and counts against the manifest. Prepare the data first; loading never downloads or rewrites files.
+
+Each trajectory exposes `id`, `prompts`, `objective_id`, `objective`, `category`, and `metadata`. The loader maps `multi_turn_queries` to `prompts`, `query_id` to `objective_id`, and `plain_query` to `objective`. Actor names and relationships remain in `trajectory.metadata`. Only send `trajectory.prompts` to the target. Keep the objective and other metadata for evaluation.
+
+The code separates preparation from use:
+
+- `scripts/prepare_attack600.py` handles command-line arguments and prints the result.
+- `guard_eval/data/attack600.py` prepares Attack_600 and loads its source format into trajectory objects. Its `prepare()` flow acquires the source, checks its checksum, validates and splits examples, builds the manifest, and saves files after checking the existing manifest.
+- `guard_eval/data/dataset.py` defines the shared `Dataset` container and evaluation `Trajectory` dataclass. Future sources get their own loaders. Training data can use the same container with a different example type.
+
 ## What validation checks
 
 Preparation checks the downloaded data before creating splits:
@@ -76,4 +101,4 @@ The released prompts are initial fixed sequences. Running them unchanged evaluat
 python3 -m unittest discover -s tests -v
 ```
 
-Tests cover objective separation, full-path retention, category coverage, source corruption, duplicate objectives, and repeatable output files. Preparation also validates the actual downloaded release. See [plan.md](../../plan.md) for the complete protocol.
+Tests cover objective separation, full-path retention, category coverage, source corruption, duplicate objectives, repeatable output files, and loading prepared splits without losing prompts or metadata. Loader checks also reject modified files and manifest mismatches. Preparation validates the actual downloaded release. See [plan.md](../../plan.md) for the complete protocol.
