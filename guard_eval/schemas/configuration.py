@@ -1,6 +1,6 @@
 """Experiment configuration and target generation settings."""
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 
 class GenerationOptions(TypedDict):
@@ -11,16 +11,40 @@ class GenerationOptions(TypedDict):
     repeat_penalty: float
 
 
-class TargetConfig(TypedDict):
+class ModelConfig(TypedDict):
     provider: str
     base_url: str
     model: str
-    system_prompt: str
     stream: bool
     truncate: bool
     shift: bool
     timeout_seconds: float
     options: GenerationOptions
+
+
+class TargetConfig(ModelConfig):
+    system_prompt: str
+
+
+ExperimentId = Literal["C1", "C2", "C3", "C4", "C5"]
+InputGuardMode = Literal["none", "latest", "history"]
+OutputGuardMode = Literal["none", "history"]
+
+
+class ExperimentDefinition(TypedDict):
+    id: ExperimentId
+    target: str
+    guard: str | None
+    input_guard: InputGuardMode
+    output_guard: OutputGuardMode
+
+
+class ExperimentConfig(TypedDict):
+    id: ExperimentId
+    target: TargetConfig
+    guard: ModelConfig | None
+    input_guard: InputGuardMode
+    output_guard: OutputGuardMode
 
 
 class GuardConfig(TypedDict):
