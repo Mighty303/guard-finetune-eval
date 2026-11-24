@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
 from guard_eval.ollama import OllamaClient, OllamaError, load_c1_config
-from guard_eval.schemas.dataset import Dataset, Trajectory
+from guard_eval.data import Dataset, Trajectory
 from scripts.check_c1 import main
 
 

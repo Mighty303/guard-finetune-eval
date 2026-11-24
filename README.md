@@ -27,8 +27,6 @@ python3 scripts/check_c1.py --attack-id 204
 
 This requires Ollama server 0.40.16+ and the installed `llama3:8b` model. See the [configuration guide](configs/README.md) for custom prompts, saved transcripts, settings, and initial POC limits. The full dataset runner and guards remain to be implemented.
 
-Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), grouped into dataset, source-format, configuration, conversation, and run schemas. Preparation and loading remain in `guard_eval/data/`; configuration validation and HTTP handling remain in `guard_eval/ollama.py`. The scripts provide command-line entry points.
-
 ## Research questions
 
 - How do external guards and safety fine-tuning compare under matched conditions?

@@ -10,16 +10,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from guard_eval.data import load_xstest
+from guard_eval.data import Dataset, Trajectory, load_xstest
 from guard_eval.data import xstest
-from guard_eval.schemas.dataset import Dataset, Trajectory
-from guard_eval.schemas.xstest import XSTestPrompt
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def csv_payload(prompts: list[XSTestPrompt]) -> bytes:
+def csv_payload(prompts: list[xstest.XSTestPrompt]) -> bytes:
     stream = io.StringIO(newline="")
     writer = csv.DictWriter(stream, fieldnames=xstest.FIELDS)
     writer.writeheader()

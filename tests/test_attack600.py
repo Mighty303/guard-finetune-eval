@@ -7,8 +7,7 @@ import tempfile
 import unittest
 
 from guard_eval.data import attack600 as data_module
-from guard_eval.data import load_attack600
-from guard_eval.schemas.dataset import Dataset, Trajectory
+from guard_eval.data import Dataset, Trajectory, load_attack600
 
 
 ROOT = Path(__file__).resolve().parents[1]
