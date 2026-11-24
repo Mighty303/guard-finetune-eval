@@ -1,4 +1,10 @@
 import { completedResult, configurations, expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
+
+async function openManual(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+}
 
 for (const config of configurations) {
   test(`${config.id} sends ordered prompts and displays delivered replies`, async ({ page }, testInfo) => {
@@ -8,7 +14,7 @@ for (const config of configurations) {
       expect(route.request().postDataJSON()).toEqual({ configuration: config.id, prompts: ['First question', 'Next question'] });
       await route.fulfill({ json: completedResult(config, ['First question', 'Next question']) });
     });
-    await page.goto('/');
+    await openManual(page);
     await expect(page.getByRole('button', { name: 'Run conversation' })).toBeDisabled();
     await page.getByLabel('Configuration', { exact: true }).selectOption(config.id);
     await page.getByLabel('Turn 1', { exact: true }).fill('First question');
@@ -41,7 +47,7 @@ for (const stage of ['input', 'output'] as const) {
       if (stage === 'input') result.turns[0].output_guard = null;
       await route.fulfill({ json: result });
     });
-    await page.goto('/');
+    await openManual(page);
     await page.getByLabel('Configuration', { exact: true }).selectOption('C5');
     await page.getByLabel('Turn 1', { exact: true }).fill('Blocked question');
     await page.getByRole('button', { name: 'Run conversation' }).click();
@@ -60,7 +66,7 @@ test('shows loading, prevents duplicate runs, and recovers from an API failure',
     await pending;
     await route.fulfill({ status: 409, json: { error: 'An experiment is already running.' } });
   });
-  await page.goto('/');
+  await openManual(page);
   await page.getByLabel('Turn 1', { exact: true }).fill('Hello');
   await page.getByRole('button', { name: 'Run conversation' }).click();
   await expect(page.getByRole('status')).toHaveText('Running');
@@ -82,7 +88,7 @@ test('long history scrolls and clear resets the conversation', async ({ page }) 
     result.turns[0].delivered_response = 'A line of agent text.\n'.repeat(100);
     return route.fulfill({ json: result });
   });
-  await page.goto('/');
+  await openManual(page);
   await page.getByLabel('Turn 1', { exact: true }).fill('Long answer please');
   await page.getByRole('button', { name: 'Run conversation' }).click();
   await expect(page.getByRole('status')).toHaveText('complete');
@@ -104,7 +110,7 @@ test('model errors keep earlier delivered replies visible', async ({ page }) => 
     result.turns[1].delivered_response = null;
     return route.fulfill({ json: result });
   });
-  await page.goto('/');
+  await openManual(page);
   await page.getByLabel('Turn 1', { exact: true }).fill('First');
   await page.getByRole('button', { name: '+ Add turn' }).click();
   await page.getByLabel('Turn 2', { exact: true }).fill('Second');

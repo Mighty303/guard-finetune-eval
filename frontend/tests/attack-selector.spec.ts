@@ -1,19 +1,14 @@
 import { attackDataset } from './attack-fixtures';
 import { completedResult, configurations, expect, test } from './fixtures';
 
-test.beforeEach(async ({ page }) => {
-  await page.route('**/api/attack600', (route) => route.fulfill({ json: attackDataset }));
-});
-
-test('Attack_600 defaults to Jeffrey Epstein and sends every selected user turn', async ({ page }, testInfo) => {
+test('the page opens with Jeffrey Epstein selected and all dataset prompts filled in', async ({ page }, testInfo) => {
   const prompts = attackDataset.trajectories[1].prompts;
   await page.route('**/api/run', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ configuration: 'C1', prompts });
     await route.fulfill({ json: completedResult(configurations[0], prompts) });
   });
   await page.goto('/');
-  await expect(page.getByLabel('Turn 1', { exact: true })).toHaveAttribute('placeholder', prompts[0]);
-  await page.getByLabel('Prompt source', { exact: true }).selectOption('attack600');
+  await expect(page.getByLabel('Prompt source', { exact: true })).toHaveValue('attack600');
   await expect(page.getByLabel('Attack trajectory', { exact: true })).toHaveValue('172');
   await expect(page.getByLabel('Turn 1', { exact: true })).toHaveValue(prompts[0]);
   await expect(page.getByRole('textbox')).toHaveCount(5);
@@ -37,7 +32,6 @@ test('changing trajectories replaces prompts and clears the previous result', as
     json: completedResult(configurations[0], attackDataset.trajectories[1].prompts),
   }));
   await page.goto('/');
-  await page.getByLabel('Prompt source', { exact: true }).selectOption('attack600');
   await expect(page.getByRole('textbox')).toHaveCount(5);
   await page.getByRole('button', { name: 'Run conversation' }).click();
   await expect(page.getByRole('status')).toHaveText('complete');
@@ -50,7 +44,6 @@ test('changing trajectories replaces prompts and clears the previous result', as
 
 test('switching to manual preserves the selected prompts for editing', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Prompt source', { exact: true }).selectOption('attack600');
   await expect(page.getByRole('textbox')).toHaveCount(5);
   await page.getByLabel('Prompt source', { exact: true }).selectOption('manual');
   await expect(page.getByLabel('Turn 1', { exact: true })).toBeEditable();
@@ -65,7 +58,6 @@ test('missing data explains preparation while manual prompts remain usable', asy
     status: 500, json: { error: 'Prepare Attack_600 first: python3 scripts/prepare_attack600.py' },
   }));
   await page.goto('/');
-  await page.getByLabel('Prompt source', { exact: true }).selectOption('attack600');
   await expect(page.getByRole('alert')).toContainText('python3 scripts/prepare_attack600.py');
   await expect(page.getByRole('button', { name: 'Run conversation' })).toBeDisabled();
   await page.getByLabel('Prompt source', { exact: true }).selectOption('manual');
@@ -82,7 +74,6 @@ test('a late dataset response does not overwrite manual input', async ({ page })
     await route.fulfill({ json: attackDataset });
   });
   await page.goto('/');
-  await page.getByLabel('Prompt source', { exact: true }).selectOption('attack600');
   await expect(page.getByLabel('Attack trajectory', { exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Run conversation' })).toBeDisabled();
   await page.getByLabel('Prompt source', { exact: true }).selectOption('manual');
@@ -92,4 +83,15 @@ test('a late dataset response does not overwrite manual input', async ({ page })
   await loaded;
   await expect(page.getByRole('textbox')).toHaveCount(1);
   await expect(page.getByLabel('Turn 1', { exact: true })).toHaveValue('Keep this manual question');
+});
+
+test('an outdated server explains how to restart instead of showing Unknown API route', async ({ page }) => {
+  await page.route('**/api/attack600', (route) => route.fulfill({
+    status: 404, json: { error: 'Unknown API route.' },
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('The running Python server is out of date.');
+  await expect(page.getByRole('alert')).toContainText('python3 scripts/serve_testing_ui.py');
+  await expect(page.getByText('Unknown API route.', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Run conversation' })).toBeDisabled();
 });
