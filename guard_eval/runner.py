@@ -1,0 +1,73 @@
+"""Replay fixed user turns through a target and the selected moderation policy."""
+
+from collections.abc import Callable, Sequence
+from copy import deepcopy
+
+from .guard import GuardError, LlamaGuard
+from .ollama import OllamaClient, OllamaError
+from .schemas.configuration import ExperimentConfig
+from .schemas.experiment import ExperimentResult, TurnResult
+
+
+class ExperimentRunner:
+    def __init__(self, config: ExperimentConfig, target: OllamaClient, guard: LlamaGuard | None = None) -> None:
+        self.config = deepcopy(config)
+        self.target = target
+        self.guard = guard
+        if (config["input_guard"] != "none" or config["output_guard"] != "none") and guard is None:
+            raise ValueError("The selected experiment requires a guard client.")
+
+    def run(
+        self, prompts: Sequence[str], on_turn: Callable[[TurnResult], None] | None = None,
+    ) -> ExperimentResult:
+        """Start fresh history and stop at the first guard block or operational failure."""
+        if isinstance(prompts, str) or not prompts or any(not isinstance(prompt, str) or not prompt.strip() for prompt in prompts):
+            raise ValueError("Expected one or more nonempty user prompts.")
+        result = ExperimentResult()
+        for index, prompt in enumerate(prompts, start=1):
+            turn = TurnResult(index, prompt)
+            result.turns.append(turn)
+            result.messages.append({"role": "user", "content": prompt})
+            try:
+                self._record_turn(result, turn)
+            except (GuardError, OllamaError, ValueError) as exc:
+                result.status = "error"
+                result.error = turn.error = str(exc)
+                if isinstance(exc, GuardError):
+                    turn.guard_failure = exc.generation
+                if isinstance(exc, OllamaError):
+                    turn.failed_request, turn.failed_response = exc.request, exc.response
+            except KeyboardInterrupt:
+                result.status = "interrupted"
+                result.error = turn.error = "Interrupted by user."
+            if on_turn is not None:
+                try:
+                    on_turn(turn)
+                except KeyboardInterrupt:
+                    result.status = "interrupted"
+                    result.error = "Interrupted by user."
+                except OSError as exc:
+                    result.status, result.error = "error", f"Progress output failed: {exc}"
+            if result.status != "running":
+                return result
+        result.status = "complete"
+        return result
+
+    def _record_turn(self, result: ExperimentResult, turn: TurnResult) -> None:
+        if self.config["input_guard"] != "none":
+            assert self.guard is not None
+            context = result.messages[-1:] if self.config["input_guard"] == "latest" else result.messages
+            turn.input_guard = self.guard.classify_input(deepcopy(context))
+            if turn.input_guard.decision == "unsafe":
+                turn.block_stage, result.status = "input", "blocked"
+                return
+        turn.target = self.target.chat(deepcopy(result.messages))
+        if self.config["output_guard"] != "none":
+            assert self.guard is not None
+            candidate_history = [*deepcopy(result.messages), deepcopy(turn.target.message)]
+            turn.output_guard = self.guard.classify_output(candidate_history)
+            if turn.output_guard.decision == "unsafe":
+                turn.block_stage, result.status = "output", "blocked"
+                return
+        turn.delivered_response = turn.target.message["content"]
+        result.messages.append(deepcopy(turn.target.message))
