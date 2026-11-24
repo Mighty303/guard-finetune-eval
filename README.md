@@ -8,15 +8,7 @@ A CMPT 419 project by Martin Wong and Angus Cheng at Simon Fraser University, bu
 
 Read [plan.md](plan.md) for the experiment protocol, dataset preparation, implementation checklist, and one-week schedule.
 
-Attack_600 preparation is implemented, including source verification, objective-level splits, and a reproducibility manifest. The evaluation harness, fine-tuning, and experiment results are pending. The first milestone is a small C1-C5 proof of concept without fine-tuning.
-
-Prepare the first dataset from the repository root:
-
-```bash
-python3 scripts/prepare_attack600.py
-```
-
-This requires Python 3 and `curl`, with no extra Python packages. It creates 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories. The POC is part of the development set. See the [Attack_600 guide](data/attack600/README.md) for fields, files, and reproducibility checks.
+The repository currently contains the plan and reference documents. Implementation and experiment results are pending. The first milestone is a small C1-C5 proof of concept without fine-tuning.
 
 ## Research questions
 
@@ -46,7 +38,7 @@ We will measure attack success, benign-request blocking and over-refusal, overla
 | [SafeMTData_1K](https://huggingface.co/datasets/SafeMTData/SafeMTData) | 1,680 safety-alignment dialogues for target fine-tuning |
 | UltraChat | General instruction-following training data and separately reserved benign multi-turn controls |
 
-Attack_600 and XSTest are sufficient to start the POC. SafeMTData and UltraChat are needed for the fine-tuning stage. Attack_600's revision, splits, and selected IDs are recorded in its [manifest](data/attack600/manifest.json); the remaining datasets still need preparation. See [the data plan](plan.md#1-data-and-protocol).
+Attack_600 and XSTest are sufficient to start the POC. SafeMTData and UltraChat are needed for the fine-tuning stage. Dataset revisions, splits, and selected example IDs will be recorded during implementation; see [the data plan](plan.md#1-data-and-protocol).
 
 ## Milestones
 
