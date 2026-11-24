@@ -45,7 +45,7 @@ The code separates preparation from use:
 
 - `scripts/prepare_attack600.py` handles command-line arguments and prints the result.
 - `guard_eval/data/attack600.py` prepares Attack_600 and loads its source format into trajectory objects. Its `prepare()` flow acquires the source, checks its checksum, validates and splits examples, builds the manifest, and saves files after checking the existing manifest.
-- `guard_eval/schemas/dataset.py` defines the shared `Dataset` container and evaluation `Trajectory` dataclass. Source record, configuration, and manifest types live in `guard_eval/schemas/attack600.py`. Future sources get their own loaders. Training data can use the same container with a different example type.
+- `guard_eval/data/dataset.py` defines the shared `Dataset` container and evaluation `Trajectory` dataclass. Future sources get their own loaders. Training data can use the same container with a different example type.
 
 ## What validation checks
 

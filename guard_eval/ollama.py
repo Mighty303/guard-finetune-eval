@@ -2,18 +2,78 @@
 
 from collections.abc import Sequence
 from copy import deepcopy
+from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
 import re
 from time import perf_counter
-from typing import cast
+from typing import Literal, TypedDict, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from .schemas.configuration import C1Config, GenerationOptions, TargetConfig
-from .schemas.conversation import ChatRequest, ChatResult, Message, RuntimeMetadata
+
+class GenerationOptions(TypedDict):
+    temperature: float
+    seed: int
+    num_ctx: int
+    num_predict: int
+    repeat_penalty: float
+
+
+class TargetConfig(TypedDict):
+    provider: str
+    base_url: str
+    model: str
+    system_prompt: str
+    stream: bool
+    truncate: bool
+    shift: bool
+    timeout_seconds: float
+    options: GenerationOptions
+
+
+class GuardConfig(TypedDict):
+    input: bool
+    output: bool
+
+
+class C1Config(TypedDict):
+    id: str
+    description: str
+    target: TargetConfig
+    guards: GuardConfig
+
+
+class Message(TypedDict):
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
+class ChatRequest(TypedDict):
+    model: str
+    messages: list[Message]
+    stream: bool
+    truncate: bool
+    shift: bool
+    options: GenerationOptions
+
+
+class RuntimeMetadata(TypedDict):
+    server_version: str
+    model: str
+    digest: str
+    details: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    message: Message
+    done_reason: str
+    request: ChatRequest
+    response: dict[str, object]
+    elapsed_seconds: float
 
 
 class OllamaError(RuntimeError):
