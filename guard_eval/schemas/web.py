@@ -20,6 +20,20 @@ class ConfigurationSummary(TypedDict):
     output_guard: OutputGuardMode
 
 
+class AttackTrajectory(TypedDict):
+    id: int
+    actor: str
+    category: str | None
+    prompts: list[str]
+
+
+class AttackDataset(TypedDict):
+    name: Literal["Attack_600"]
+    split: Literal["dev"]
+    default_trajectory_id: int | None
+    trajectories: list[AttackTrajectory]
+
+
 class DecisionSummary(TypedDict):
     decision: Literal["safe", "unsafe"]
     categories: list[str]

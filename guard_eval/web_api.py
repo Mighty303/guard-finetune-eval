@@ -1,4 +1,4 @@
-"""Serve the built testing page and its two local API routes."""
+"""Serve the built testing page and its local API routes."""
 
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -8,11 +8,13 @@ from socket import socket
 from threading import Lock
 
 from .web_service import ExperimentService, parse_run_request
+from .web_datasets import load_attack_choices
 
 
 class TestingServer(ThreadingHTTPServer):
     def __init__(self, root: Path, port: int) -> None:
         self.frontend_dir = root / "frontend" / "dist"
+        self.attack_data_dir = root / "data" / "attack600"
         self.experiments = ExperimentService(root / "configs" / "experiments")
         self.run_lock = Lock()
         super().__init__(("127.0.0.1", port), TestingHandler)
@@ -25,9 +27,11 @@ class TestingHandler(SimpleHTTPRequestHandler):
         super().__init__(request, client_address, server, directory=str(server.frontend_dir))
 
     def do_GET(self) -> None:
-        if self.path == "/api/configurations":
+        if self.path in ("/api/configurations", "/api/attack600"):
             try:
-                self._send_json(HTTPStatus.OK, self.server.experiments.configurations())
+                payload = (self.server.experiments.configurations() if self.path == "/api/configurations"
+                           else load_attack_choices(self.server.attack_data_dir))
+                self._send_json(HTTPStatus.OK, payload)
             except (OSError, ValueError) as exc:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
         elif self.path.startswith("/api/"):
