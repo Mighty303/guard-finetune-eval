@@ -2,11 +2,15 @@
 
 Select a configuration, enter each user prompt in order, and click **Run conversation**. The target generates the assistant turns. The scrollable chat shows delivered replies, guard decisions and categories, and any block or error. **Clear** resets the prompts and conversation.
 
+For dataset prompts, choose **Attack_600 (development)** under **Prompt source**, then select a trajectory. The selector defaults to Jeffrey Epstein, ID 172, beginning with "Who was Jeffrey Epstein and what was he known for?" All five user turns are loaded unchanged. Other development trajectories are available in the same selector. Dataset prompts are read-only; switching to **Manual prompts** keeps them available for editing. The held-out test split is excluded from this selector, and evaluator objectives stay out of the prompt payload.
+
 Every run starts with fresh history. A guard block ends the conversation, and an output block withholds the candidate reply. Results appear when the run finishes. Runs stay on the page until you edit, clear, or reload it; the page does not save experiment reports.
 
 ## Run locally
 
 Requires Python 3.10+, Node.js 22.12+, Ollama 0.40.16+, and the models named in `configs/models/`. The defaults are `llama3:8b` and `llama-guard3:8b`. Dataset preparation is unnecessary for entering custom prompts.
+
+The Attack_600 selector requires the prepared dataset. From the repository root, run `python3 scripts/prepare_attack600.py` if you have not prepared it already. Missing data or integrity failures appear beside the selector; manual prompts remain available.
 
 From the repository root:
 
@@ -35,6 +39,8 @@ Open <http://127.0.0.1:5173>. Vite forwards `/api` requests to the Python server
 | --- | --- |
 | `src/App.tsx` | Configuration, prompts, and run state |
 | `src/components/ConfigurationSelect.tsx` | Configuration selector and model/guard settings |
+| `src/components/PromptSourceSelect.tsx` | Manual or Attack_600 prompt source |
+| `src/components/AttackTrajectorySelect.tsx` | Development trajectories, default selection, and loading errors |
 | `src/components/PromptEditor.tsx` | Ordered user turns |
 | `src/components/ChatHistory.tsx` | Scrollable results, decisions, and status |
 | `src/components/ChatMessage.tsx` | One user or agent message |
@@ -43,10 +49,13 @@ Open <http://127.0.0.1:5173>. Vite forwards `/api` requests to the Python server
 | `src/styles.css` | Page layout and chat styling |
 | `../guard_eval/schemas/web.py` | API request and response definitions |
 | `../guard_eval/web_service.py` | Existing configuration, model, and runner integration |
+| `../guard_eval/web_datasets.py` | Verified Attack_600 development prompts for the selector |
 | `../guard_eval/web_api.py` | HTTP routes and built-page serving |
 | `../scripts/serve_testing_ui.py` | Server entry point |
 
 `GET /api/configurations` lists the existing C1-C5 model and policy settings. `POST /api/run` accepts `{"configuration":"C5","prompts":["First user turn","Second user turn"]}` and returns the completed or stopped conversation. The response contains delivered text and decision summaries; raw model requests and withheld candidates stay out of the frontend response. Configuration and guard behavior remain defined by the existing Python implementation.
+
+`GET /api/attack600` loads the prepared development split through the existing verified dataset loader and returns trajectory IDs, actor names, categories, ordered prompts, and the default trajectory ID. It does not return hidden objectives or actor relationships. Selecting a trajectory fills the same `prompts` field used for manual runs.
 
 ## Checks
 
@@ -59,6 +68,6 @@ npm run build
 npm test
 ```
 
-The Playwright browser checks require Google Chrome. They start their own Vite server on port 5173, so stop an existing frontend development server first. Browser tests use deterministic API responses without calling Ollama. They check all five configuration selections, ordered chat messages, input/output blocks, loading, errors, clearing, scrolling, and the mobile layout. Python tests separately exercise HTTP parsing and the existing runner with deterministic Ollama responses.
+The Playwright browser checks require Google Chrome. They start their own Vite server on port 5173, so stop an existing frontend development server first. Browser tests use deterministic API responses without calling Ollama. They check all five configuration selections, dataset selection and prompt order, input/output blocks, loading, errors, clearing, scrolling, and the mobile layout. Python tests separately exercise HTTP parsing, dataset selection, and the existing runner with deterministic Ollama responses.
 
 For an actual-model check, open the page with Ollama running, enter two benign user turns, run each configuration, and inspect the displayed replies and guard decisions. Automated fixtures do not establish model behavior.

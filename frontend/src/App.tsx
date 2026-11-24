@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { loadConfigurations, runExperiment } from './api';
 import ChatHistory from './components/ChatHistory';
 import ConfigurationSelect from './components/ConfigurationSelect';
 import PromptEditor from './components/PromptEditor';
-import type { Configuration, ConfigurationId, RunResult } from './types';
+import PromptSourceSelect from './components/PromptSourceSelect';
+import type { Configuration, ConfigurationId, PromptSource, RunResult } from './types';
 
 export default function App() {
   const [configurations, setConfigurations] = useState<Configuration[]>([]);
   const [selected, setSelected] = useState<ConfigurationId>('C1');
   const [prompts, setPrompts] = useState(['']);
+  const [source, setSource] = useState<PromptSource>('manual');
   const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +23,17 @@ export default function App() {
     );
     return () => { active = false; };
   }, []);
+
+  const updatePrompts = useCallback((next: string[]) => {
+    setPrompts(next);
+    setResult(null);
+  }, []);
+
+  function changeSource(next: PromptSource) {
+    setSource(next);
+    setResult(null);
+    if (next === 'attack600') setPrompts(['']);
+  }
 
   async function run() {
     setRunning(true);
@@ -36,6 +49,7 @@ export default function App() {
   }
 
   function clear() {
+    setSource('manual');
     setPrompts(['']);
     setResult(null);
     setError(null);
@@ -56,7 +70,8 @@ export default function App() {
               selected={selected}
               onChange={(id) => { setSelected(id); setResult(null); }}
             />
-            <PromptEditor prompts={prompts} onChange={(next) => { setPrompts(next); setResult(null); }} />
+            <PromptSourceSelect source={source} onSourceChange={changeSource} onPromptsChange={updatePrompts} />
+            <PromptEditor prompts={prompts} onChange={updatePrompts} readOnly={source === 'attack600'} />
             <div className="actions">
               <button className="primary" type="button" onClick={run}
                 disabled={configurations.length === 0 || prompts.some((prompt) => !prompt.trim())}>

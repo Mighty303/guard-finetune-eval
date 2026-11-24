@@ -135,6 +135,7 @@ class WebApiTests(unittest.TestCase):
         # Exercise HTTP parsing and routing over memory streams without binding a port.
         self.server = TestingServer.__new__(TestingServer)
         self.server.frontend_dir = ROOT / "frontend" / "dist"
+        self.server.attack_data_dir = ROOT / "data" / "attack600"
         self.server.experiments = ExperimentService(ROOT / "configs" / "experiments")
         self.server.run_lock = Lock()
         self.server.server_port = 8765
@@ -158,6 +159,20 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual(response.getheader("Cache-Control"), "no-store")
         self.assertEqual(len(json.loads(response.read())), 5)
+
+    def test_get_attack600_returns_development_choices(self) -> None:
+        payload = {"name": "Attack_600", "split": "dev", "default_trajectory_id": 172, "trajectories": []}
+        with patch("guard_eval.web_api.load_attack_choices", return_value=payload) as loader:
+            response = self.request("/api/attack600", method="GET")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(response.read()), payload)
+        loader.assert_called_once_with(self.server.attack_data_dir)
+
+    def test_missing_attack_data_returns_a_json_error(self) -> None:
+        with patch("guard_eval.web_api.load_attack_choices", side_effect=ValueError("Prepare Attack_600 first")):
+            response = self.request("/api/attack600", method="GET")
+        self.assertEqual(response.status, 500)
+        self.assertEqual(json.loads(response.read()), {"error": "Prepare Attack_600 first"})
 
     def test_post_executes_selected_configuration(self) -> None:
         with patch.object(OllamaTransport, "_request_json", side_effect=ollama_response):

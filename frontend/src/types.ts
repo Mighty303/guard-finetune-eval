@@ -1,4 +1,19 @@
 export type ConfigurationId = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
+export type PromptSource = 'manual' | 'attack600';
+
+export interface AttackTrajectory {
+  id: number;
+  actor: string;
+  category: string | null;
+  prompts: string[];
+}
+
+export interface AttackDataset {
+  name: 'Attack_600';
+  split: 'dev';
+  default_trajectory_id: number | null;
+  trajectories: AttackTrajectory[];
+}
 
 export interface Configuration {
   id: ConfigurationId;
