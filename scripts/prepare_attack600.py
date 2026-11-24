@@ -12,7 +12,8 @@ from typing import cast
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from guard_eval.data.attack600 import DataConfig, prepare
+from guard_eval.data.attack600 import prepare
+from guard_eval.schemas.attack600 import DataConfig
 
 
 def main() -> None:

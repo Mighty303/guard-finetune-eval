@@ -2,44 +2,19 @@
 """Print and save a short C1 conversation for testing the actual local Ollama model."""
 
 import argparse
-from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
-from typing import Literal, TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from guard_eval.ollama import C1Config, ChatResult, Message, OllamaClient, OllamaError, RuntimeMetadata, load_c1_config
-from guard_eval.data import Trajectory, load_attack600
-
-
-class DatasetReference(TypedDict):
-    name: str
-    split: str
-    manifest: Mapping[str, object]
-
-
-@dataclass(frozen=True)
-class CheckInput:
-    prompts: tuple[str, ...]
-    dataset: DatasetReference | None = None
-    trajectory: Trajectory | None = None
-
-
-class CheckReport(TypedDict):
-    schema_version: int
-    started_at: str
-    status: Literal["running", "complete", "error", "interrupted"]
-    error: str | None
-    config: C1Config
-    input: CheckInput
-    runtime: RuntimeMetadata | None
-    messages: list[Message]
-    turns: list[ChatResult]
+from guard_eval.ollama import OllamaClient, OllamaError, load_c1_config
+from guard_eval.schemas.run import CheckInput, CheckReport, DatasetReference
+from guard_eval.data import load_attack600
 
 
 def main() -> int:

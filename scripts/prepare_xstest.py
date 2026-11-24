@@ -13,7 +13,8 @@ from typing import cast
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from guard_eval.data.xstest import DataConfig, prepare
+from guard_eval.data.xstest import prepare
+from guard_eval.schemas.xstest import DataConfig
 
 
 def main() -> None:
