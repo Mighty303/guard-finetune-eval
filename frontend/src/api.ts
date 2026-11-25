@@ -6,10 +6,15 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit, allowNull = false): Promise<T> {
   const response = await fetch(path, init);
-  const body = await response.json().catch(() => null);
-  if (!response.ok || body === null) {
+  let body;
+  try { body = await response.json(); }
+  catch { throw new ApiError(`Invalid API response (${response.status}). Check the Python server.`, response.status); }
+  if (!response.ok || (body === null && !allowNull)) {
+    if (response.status === 404 && body?.error === 'Unknown API route.') {
+      throw new ApiError('The running Python server is out of date. Stop it and restart: python3 scripts/serve_testing_ui.py. Then refresh this page.', 404);
+    }
     throw new ApiError(body?.error ?? `Local API request failed (${response.status}). Check the Python server.`, response.status);
   }
   return body as T;

@@ -7,6 +7,8 @@ from pathlib import Path
 from socket import socket
 from threading import Lock
 
+from .benchmark_data import benchmark_choices
+from .benchmark_service import BenchmarkBusyError, BenchmarkService, parse_benchmark_request
 from .web_service import ExperimentService, parse_run_request
 from .web_datasets import load_attack_choices, load_xstest_choices
 
@@ -18,6 +20,8 @@ class TestingServer(ThreadingHTTPServer):
         self.xstest_data_dir = root / "data" / "xstest"
         self.experiments = ExperimentService(root / "configs" / "experiments")
         self.run_lock = Lock()
+        self.root = root
+        self.benchmarks = BenchmarkService(root, self.run_lock)
         super().__init__(("127.0.0.1", port), TestingHandler)
 
 
@@ -28,7 +32,26 @@ class TestingHandler(SimpleHTTPRequestHandler):
         super().__init__(request, client_address, server, directory=str(server.frontend_dir))
 
     def do_GET(self) -> None:
-        if self.path in ("/api/configurations", "/api/attack600", "/api/xstest"):
+        if self.path == "/api/benchmark/datasets":
+            self._send_json(HTTPStatus.OK, benchmark_choices(self.server.root))
+        elif self.path == "/api/benchmark":
+            self._send_json(HTTPStatus.OK, self.server.benchmarks.latest())
+        elif self.path.startswith("/api/benchmark/") and self.path.endswith("/results.csv"):
+            identifier = self.path.removeprefix("/api/benchmark/").removesuffix("/results.csv")
+            try:
+                body = self.server.benchmarks.download(identifier)
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="benchmark-{identifier}.csv"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+            except OSError as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+        elif self.path in ("/api/configurations", "/api/attack600", "/api/xstest"):
             try:
                 if self.path == "/api/configurations":
                     payload = self.server.experiments.configurations()
@@ -47,7 +70,7 @@ class TestingHandler(SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path != "/api/run":
+        if self.path not in ("/api/run", "/api/benchmark", "/api/benchmark/stop"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown API route."})
             return
         origin = self.headers.get("Origin")
@@ -63,9 +86,30 @@ class TestingHandler(SimpleHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 1_048_576:
                 raise ValueError("Expected a JSON request no larger than 1 MiB.")
-            request = parse_run_request(json.loads(self.rfile.read(size)))
+            payload = json.loads(self.rfile.read(size))
+            if self.path == "/api/benchmark":
+                request = parse_benchmark_request(payload)
+            elif self.path == "/api/benchmark/stop":
+                if not isinstance(payload, dict) or set(payload) != {"id"} or not isinstance(payload["id"], str):
+                    raise ValueError("Expected the benchmark run id.")
+            else:
+                request = parse_run_request(payload)
         except (ValueError, UnicodeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        if self.path in ("/api/benchmark", "/api/benchmark/stop"):
+            try:
+                if self.path == "/api/benchmark":
+                    response = self.server.benchmarks.start(request)
+                else:
+                    response = self.server.benchmarks.stop(payload["id"])
+                self._send_json(HTTPStatus.ACCEPTED, response)
+            except BenchmarkBusyError as exc:
+                self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except OSError as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
         if not self.server.run_lock.acquire(blocking=False):
             self._send_json(HTTPStatus.CONFLICT, {"error": "An experiment is already running. Wait for it to finish."})
