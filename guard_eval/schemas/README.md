@@ -12,6 +12,8 @@ This package groups dataclasses, TypedDicts, and type aliases by domain. Each de
 | [run.py](run.py) | Selected inputs, dataset provenance, and legacy C1 reports |
 | [guard.py](guard.py) | Parsed guard decisions with raw classification generations |
 | [experiment.py](experiment.py) | Per-turn moderation, delivered conversations, runtime metadata, and experiment reports |
+| [web.py](web.py) | Conversation testing API requests, dataset choices, and delivered reply summaries |
+| [benchmark.py](benchmark.py) | Benchmark split selections, requests, dataset choices, and progress |
 
 Import definitions from their domain module:
 
