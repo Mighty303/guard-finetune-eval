@@ -36,13 +36,17 @@ class TestingHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, benchmark_choices(self.server.root))
         elif self.path == "/api/benchmark":
             self._send_json(HTTPStatus.OK, self.server.benchmarks.latest())
-        elif self.path.startswith("/api/benchmark/") and self.path.endswith("/results.csv"):
-            identifier = self.path.removeprefix("/api/benchmark/").removesuffix("/results.csv")
+        elif self.path.startswith("/api/benchmark/") and self.path.endswith(("/results.csv", "/errors.csv")):
+            errors_only = self.path.endswith("/errors.csv")
+            suffix = "/errors.csv" if errors_only else "/results.csv"
+            identifier = self.path.removeprefix("/api/benchmark/").removesuffix(suffix)
             try:
-                body = self.server.benchmarks.download(identifier)
+                body = (self.server.benchmarks.download_errors(identifier) if errors_only
+                        else self.server.benchmarks.download(identifier))
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header("Content-Disposition", f'attachment; filename="benchmark-{identifier}.csv"')
+                filename = f"benchmark-{identifier}{'-errors' if errors_only else ''}.csv"
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

@@ -12,7 +12,7 @@ const choices: BenchmarkChoice[] = [
 function running(): BenchmarkProgress {
   return {
     id: 'test-run', selection: 'xstest:poc', configurations: ['C1', 'C5'], status: 'running',
-    started_at: '2026-11-25T00:00:00Z', finished_at: null, total: 4, completed: 0, blocked: 0, errors: 0,
+    started_at: '2026-11-25T00:00:00Z', finished_at: null, total: 4, completed: 0, blocked: 0, errors: 0, case_errors: [],
     current_configuration: 'C1', current_example: '12', current_turn: 0, elapsed_seconds: 4, error: null,
   };
 }
@@ -52,7 +52,7 @@ test('runs the selected dataset, updates progress, and downloads the actual CSV 
   await expect(page.getByRole('button', { name: 'Download partial results CSV' })).toBeVisible();
   progress = { ...progress, completed: 4, errors: 1, status: 'complete', current_configuration: null, current_example: null };
   await expect(page.getByRole('progressbar')).toHaveAttribute('value', '4');
-  await expect(page.getByRole('status')).toHaveText('complete');
+  await expect(page.getByRole('status')).toHaveText('Completed with errors');
   await expect(page.getByLabel('Benchmark dataset')).toBeEnabled();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download results CSV', exact: true }).click();
@@ -147,4 +147,36 @@ test('CSV failures show a retryable error instead of downloading an error payloa
   await page.getByRole('button', { name: 'Download results CSV', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Cannot read saved CSV.');
   await expect(page.getByRole('button', { name: 'Download results CSV', exact: true })).toBeEnabled();
+});
+
+test('shows failed case diagnostics during and after a run and exports errors separately', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostic = 'Ollama HTTP 500 on /api/generate: timed out waiting for llama-server to start';
+  let progress: BenchmarkProgress = { ...running(), completed: 1, errors: 1, case_errors: [{
+    dataset: 'Attack_600', split: 'dev', configuration: 'C4', example_id: '460', status: 'error',
+    turn: 4, stage: 'output', error: diagnostic, report_file: '00204.json',
+  }] };
+  await page.route('**/api/benchmark/datasets', (route) => route.fulfill({ json: choices }));
+  await page.route('**/api/benchmark', (route) => route.fulfill({ json: progress }));
+  const csv = 'configuration,example_id,turn,stage,error,report_file\r\nC4,460,4,output,Startup timeout,00204.json\r\n';
+  await page.route('**/api/benchmark/test-run/errors.csv', (route) => route.fulfill({
+    contentType: 'text/csv', body: csv,
+  }));
+  await page.goto('/#benchmark');
+  await expect(page.getByRole('alert')).toContainText('incomplete outcomes, not successful defenses');
+  await expect(page.getByText('C4 · example 460', { exact: true })).toBeVisible();
+  await expect(page.getByText('Attack_600 / dev · error · output · turn 4', { exact: true })).toBeVisible();
+  await expect(page.getByText(diagnostic, { exact: true })).toBeVisible();
+  await expect(page.getByText('00204.json', { exact: true })).toBeVisible();
+  progress = { ...progress, status: 'complete', completed: 4, current_example: null, current_configuration: null };
+  await expect(page.getByRole('status')).toHaveText('Completed with errors');
+  await page.reload();
+  await expect(page.getByText(diagnostic, { exact: true })).toBeVisible();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download errors CSV', exact: true }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('benchmark-test-run-errors.csv');
+  expect(await readFile((await download.path())!, 'utf8')).toBe(csv);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('benchmark-errors-mobile.png'), fullPage: true });
 });

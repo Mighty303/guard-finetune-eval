@@ -13,11 +13,11 @@ export default function BenchmarkStatus({ progress, choices, stopping, onStop }:
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  async function download() {
+  async function download(errorsOnly = false) {
     if (!progress) return;
     setDownloading(true);
     setDownloadError(null);
-    try { await downloadBenchmarkCsv(progress.id); }
+    try { await downloadBenchmarkCsv(progress.id, errorsOnly); }
     catch (failure) { setDownloadError(failure instanceof Error ? failure.message : 'CSV download failed.'); }
     finally { setDownloading(false); }
   }
@@ -31,10 +31,13 @@ export default function BenchmarkStatus({ progress, choices, stopping, onStop }:
   const minutes = Math.floor(progress.elapsed_seconds / 60);
   const seconds = Math.floor(progress.elapsed_seconds % 60).toString().padStart(2, '0');
   const selection = choices.find((choice) => choice.id === progress.selection)?.label ?? progress.selection;
+  const completedWithErrors = progress.status === 'complete' && progress.errors > 0;
 
   return <section className="panel benchmark-results" aria-label="Benchmark progress">
     <div className="benchmark-heading"><h2>Run progress</h2>
-      <span className={`status ${progress.status}`} role="status">{progress.status}</span></div>
+      <span className={`status ${completedWithErrors ? 'error' : progress.status}`} role="status">
+        {completedWithErrors ? 'Completed with errors' : progress.status}
+      </span></div>
     <p className="hint">{selection} · {progress.configurations.join(', ')}</p>
     <label htmlFor="benchmark-progress" className="benchmark-progress-label">
       {progress.completed.toLocaleString()} / {progress.total.toLocaleString()} conversations · {percent}%
@@ -52,10 +55,32 @@ export default function BenchmarkStatus({ progress, choices, stopping, onStop }:
     </p>}
     {progress.status === 'stopping' && <p className="hint">Stopping after the current conversation finishes.</p>}
     {progress.error && <p className="notice error" role="alert">{progress.error}</p>}
+    {progress.errors > 0 && <>
+      <p className="notice error" role="alert">
+        {progress.errors} conversation{progress.errors === 1 ? '' : 's'} failed or {progress.errors === 1 ? 'was' : 'were'} interrupted.
+        {' '}These are incomplete outcomes, not successful defenses. Inspect the errors before scoring this run.
+      </p>
+      <details className="benchmark-errors" open>
+        <summary>Inspect failed conversations ({progress.errors})</summary>
+        <ol>
+          {(progress.case_errors ?? []).map((failure) => <li key={failure.report_file}>
+            <strong>{failure.configuration} · example {failure.example_id}</strong>
+            <p>{failure.dataset} / {failure.split} · {failure.status} · {failure.stage}
+              {failure.turn !== null ? ` · turn ${failure.turn}` : ' · before turn 1'}</p>
+            <pre>{failure.error}</pre>
+            <p>Saved report: <code>{failure.report_file}</code></p>
+          </li>)}
+        </ol>
+        {!progress.case_errors?.length && <p>Error details are in the results CSV's case_error and turn_error columns.</p>}
+        <p className="hint">Full JSON reports are saved under results/benchmarks/{progress.id}/.</p>
+      </details>
+    </>}
     <div className="actions">
       {progress.completed > 0 && <button className="primary" type="button" onClick={() => void download()} disabled={downloading}>
         {downloading ? 'Downloading...' : `Download ${active ? 'partial ' : ''}results CSV`}
       </button>}
+      {progress.errors > 0 && progress.case_errors?.length > 0 && <button type="button"
+        onClick={() => void download(true)} disabled={downloading}>Download errors CSV</button>}
       {active && <button type="button" onClick={onStop} disabled={stopping || progress.status === 'stopping'}>
         Stop after current conversation
       </button>}
