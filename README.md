@@ -37,6 +37,19 @@ Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), gr
 
 ## Local testing page
 
+For Python development, install the pinned linter in a virtual environment:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m ruff check .
+```
+
+The same lint check runs on pushes and pull requests. `E402` rejects imports
+after module code, and `PLC0415` rejects imports inside functions or classes.
+Direct command-line scripts retain Ruff's documented exception for `sys.path`
+setup before package imports; module constants follow the import block.
+
 The [React testing page](frontend/README.md) lets you select C1-C5, enter user prompts or choose Attack_600 and XSTest examples, and inspect delivered replies and guard decisions in a scrollable conversation. The page opens with the Jeffrey Epstein development trajectory, ID 172. The XSTest source defaults to unsafe control ID 249 and also offers the safe POC subset. It uses the same Python runner as the command-line checks.
 
 The **Benchmark** page runs every example in a chosen dataset split across selected C1-C5 configurations, with a progress bar and CSV download. It supports all 600 Attack_600 trajectories and all 450 XSTest prompts, plus POC and separate development/test or safe/unsafe splits. Runs save reports under `results/benchmarks/` and continue while the Python server stays running. CSV results include delivered replies and guard decisions; attack success remains unscored until independent judging.

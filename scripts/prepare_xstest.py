@@ -10,12 +10,13 @@ import sys
 from typing import cast
 
 # Keep direct execution from a checkout working without a package install.
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from guard_eval.data.xstest import prepare
 from guard_eval.schemas.xstest import DataConfig
 
+
+ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
