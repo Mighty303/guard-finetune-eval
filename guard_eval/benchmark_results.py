@@ -5,7 +5,9 @@ from dataclasses import asdict
 import io
 import json
 from pathlib import Path
+from typing import Literal
 
+from .schemas.benchmark import BenchmarkCaseError
 from .schemas.experiment import ExperimentReport
 
 
@@ -63,4 +65,39 @@ def save_case(directory: Path, case_number: int, report: ExperimentReport, secon
 def csv_header() -> bytes:
     stream = io.StringIO(newline="")
     csv.writer(stream).writerow(CSV_FIELDS)
+    return stream.getvalue().encode("utf-8-sig")
+
+
+def case_error(report: ExperimentReport, case_number: int) -> BenchmarkCaseError | None:
+    """Summarize a failed case without exposing prompts or withheld answers."""
+    if report.result.status not in ("error", "interrupted"):
+        return None
+    dataset, trajectory = report.input.dataset, report.input.trajectory
+    assert dataset is not None and trajectory is not None
+    turn = report.result.turns[-1] if report.result.turns else None
+    stage: Literal["setup", "input", "target", "output", "conversation"] = "setup" if turn is None else "conversation"
+    if turn is not None and turn.error:
+        if report.config["input_guard"] != "none" and turn.input_guard is None:
+            stage = "input"
+        elif turn.target is None:
+            stage = "target"
+        elif report.config["output_guard"] != "none" and turn.output_guard is None:
+            stage = "output"
+    return {
+        "dataset": dataset["name"], "split": dataset["split"], "configuration": report.config["id"],
+        "example_id": str(trajectory.id), "status": report.result.status,
+        "turn": None if turn is None else turn.turn, "stage": stage,
+        "error": report.result.error or (turn.error if turn is not None else None) or "No diagnostic was recorded.",
+        "report_file": f"{case_number:05d}.json",
+    }
+
+
+def error_csv(identifier: str, errors: list[BenchmarkCaseError]) -> bytes:
+    """Export exactly one row per failed case, including failures before turn one."""
+    stream = io.StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=(
+        "run_id", "dataset", "split", "configuration", "example_id", "status", "turn", "stage", "error", "report_file",
+    ))
+    writer.writeheader()
+    writer.writerows({"run_id": identifier, **error} for error in errors)
     return stream.getvalue().encode("utf-8-sig")

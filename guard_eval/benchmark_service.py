@@ -11,7 +11,7 @@ from typing import cast
 from uuid import uuid4
 
 from .benchmark_data import SELECTIONS, load_benchmark_datasets
-from .benchmark_results import csv_header, save_case
+from .benchmark_results import case_error, csv_header, error_csv, save_case
 from .configuration import load_experiment_config
 from .guard import LlamaGuard
 from .ollama import OllamaClient, OllamaError
@@ -56,7 +56,7 @@ class BenchmarkService:
                     "id": identifier, "selection": request.selection, "configurations": list(request.configurations),
                     "status": "running", "started_at": utc_now(), "finished_at": None,
                     "total": sum(len(dataset) for dataset in datasets) * len(configs),
-                    "completed": 0, "blocked": 0, "errors": 0, "current_configuration": None,
+                    "completed": 0, "blocked": 0, "errors": 0, "case_errors": [], "current_configuration": None,
                     "current_example": None, "current_turn": 0, "elapsed_seconds": 0.0, "error": None,
                 }
                 initial = deepcopy(self.progress)
@@ -88,6 +88,9 @@ class BenchmarkService:
                             self.progress["completed"] += 1
                             self.progress["blocked"] += int(report.result.status == "blocked")
                             self.progress["errors"] += int(report.result.status in ("error", "interrupted"))
+                            failure = case_error(report, case_number)
+                            if failure is not None:
+                                self.progress["case_errors"].append(failure)
                         self._save_progress(directory)
             self._mark_finished("complete")
         except Exception as exc:
@@ -126,7 +129,10 @@ class BenchmarkService:
                                  current_example=None, elapsed_seconds=monotonic() - self.started)
 
     def _save_progress(self, directory: Path) -> None:
-        (directory / "progress.json").write_text(json.dumps(self.latest(), indent=2) + "\n", encoding="utf-8")
+        progress = self.latest()
+        assert progress is not None
+        (directory / "progress.json").write_text(json.dumps(progress, indent=2) + "\n", encoding="utf-8")
+        (directory / "errors.csv").write_bytes(error_csv(progress["id"], progress["case_errors"]))
 
     def latest(self) -> BenchmarkProgress | None:
         with self.state_lock:
@@ -148,6 +154,12 @@ class BenchmarkService:
         with self.state_lock:
             self._require_run(identifier)
             return (self.root / "results" / "benchmarks" / identifier / "results.csv").read_bytes()
+
+    def download_errors(self, identifier: str) -> bytes:
+        with self.state_lock:
+            self._require_run(identifier)
+            assert self.progress is not None
+            return error_csv(identifier, self.progress["case_errors"])
 
     def _require_run(self, identifier: str) -> None:
         if self.progress is None or identifier != self.progress["id"]:

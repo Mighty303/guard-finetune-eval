@@ -21,8 +21,8 @@ export function stopBenchmark(id: string): Promise<BenchmarkProgress> {
   });
 }
 
-export async function downloadBenchmarkCsv(id: string): Promise<void> {
-  const response = await fetch(`/api/benchmark/${encodeURIComponent(id)}/results.csv`);
+export async function downloadBenchmarkCsv(id: string, errorsOnly = false): Promise<void> {
+  const response = await fetch(`/api/benchmark/${encodeURIComponent(id)}/${errorsOnly ? 'errors' : 'results'}.csv`);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(body?.error ?? `CSV download failed (${response.status}).`);
@@ -30,7 +30,7 @@ export async function downloadBenchmarkCsv(id: string): Promise<void> {
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
-  link.download = `benchmark-${id}.csv`;
+  link.download = `benchmark-${id}${errorsOnly ? '-errors' : ''}.csv`;
   document.body.append(link);
   link.click();
   link.remove();
