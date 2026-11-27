@@ -3,16 +3,13 @@
 from pathlib import Path
 from typing import cast
 
-from .configuration import load_experiment_config
-from .guard import LlamaGuard
-from .ollama import OllamaClient
-from .runner import ExperimentRunner
-from .schemas.configuration import ExperimentConfig, ExperimentId
-from .schemas.guard import GuardResult
-from .schemas.web import ConfigurationSummary, DecisionSummary, RunRequest, RunResponse
-
-
-EXPERIMENT_IDS: tuple[ExperimentId, ...] = ("C1", "C2", "C3", "C4", "C5")
+from ..configuration import load_experiment_config
+from ..guard import LlamaGuard
+from ..ollama import OllamaClient
+from ..runner import ExperimentRunner
+from ..schemas.configuration import EXPERIMENT_IDS, ExperimentConfig, ExperimentId
+from ..schemas.guard import GuardResult
+from ..schemas.web import ConfigurationSummary, DecisionSummary, RunRequest, RunResponse
 
 
 class ExperimentService:

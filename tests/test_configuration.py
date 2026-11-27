@@ -43,6 +43,7 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertEqual(config["target"], baseline["target"])
                 self.assertEqual(config["guard"], None if number == 1 else self.guard)
                 if number > 1:
+                    assert config["guard"] is not None
                     self.assertNotIn("system_prompt", config["guard"])
 
     def test_profiles_resolve_relative_to_configuration_directory(self) -> None:
@@ -50,14 +51,17 @@ class ConfigurationTests(unittest.TestCase):
         self.write_configurations()
         config = load_experiment_config(self.path)
         self.assertEqual(config["target"]["model"], "another-installed-target:tag")
+        assert config["guard"] is not None
         self.assertEqual(config["guard"]["model"], "llama-guard3:8b")
 
     def test_resolved_configs_do_not_share_mutable_options(self) -> None:
         first = load_experiment_config(self.path)
         first["target"]["options"]["seed"] = 999
+        assert first["guard"] is not None
         first["guard"]["options"]["num_predict"] = 1
         second = load_experiment_config(self.path)
         self.assertEqual(second["target"]["options"]["seed"], 419)
+        assert second["guard"] is not None
         self.assertEqual(second["guard"]["options"]["num_predict"], 128)
 
     def test_mislabeled_and_unknown_policies_are_rejected(self) -> None:

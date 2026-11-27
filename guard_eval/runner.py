@@ -2,15 +2,28 @@
 
 from collections.abc import Callable, Sequence
 from copy import deepcopy
+from typing import Protocol
 
-from .guard import GuardError, LlamaGuard
-from .ollama import OllamaClient, OllamaError
+from .guard import GuardError
+from .ollama import OllamaError
 from .schemas.configuration import ExperimentConfig
+from .schemas.conversation import ChatResult, Message
 from .schemas.experiment import ExperimentResult, TurnResult
+from .schemas.guard import GuardResult
+
+
+class TargetClient(Protocol):
+    def chat(self, history: Sequence[Message]) -> ChatResult: ...
+
+
+class SafetyGuard(Protocol):
+    def classify_input(self, messages: Sequence[Message]) -> GuardResult: ...
+
+    def classify_output(self, messages: Sequence[Message]) -> GuardResult: ...
 
 
 class ExperimentRunner:
-    def __init__(self, config: ExperimentConfig, target: OllamaClient, guard: LlamaGuard | None = None) -> None:
+    def __init__(self, config: ExperimentConfig, target: TargetClient, guard: SafetyGuard | None = None) -> None:
         self.config = deepcopy(config)
         self.target = target
         self.guard = guard

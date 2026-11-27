@@ -1,10 +1,13 @@
 """Check real request shapes, history isolation, and failures without requiring a GPU."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from collections.abc import Sequence
 from copy import deepcopy
+from email.message import Message as EmailMessage
 import io
 import json
 from pathlib import Path
+from typing import cast
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +16,8 @@ from urllib.parse import urlsplit
 
 from guard_eval.ollama import OllamaClient, OllamaError, load_c1_config
 from guard_eval.schemas.dataset import Dataset, Trajectory
+from guard_eval.schemas.configuration import TargetConfig
+from guard_eval.schemas.conversation import Message
 from scripts.check_c1 import main
 
 
@@ -59,7 +64,7 @@ class OllamaTests(unittest.TestCase):
 
     def test_posts_native_messages_options_and_no_truncation_flags(self) -> None:
         client = OllamaClient(self.config["target"])
-        history = [{"role": "user", "content": "A question with Unicode: café\nand another line."}]
+        history: list[Message] = [{"role": "user", "content": "A question with Unicode: café\nand another line."}]
         original = deepcopy(history)
         result = client.chat(history)
         request, timeout = self.requests[-1]
@@ -82,7 +87,7 @@ class OllamaTests(unittest.TestCase):
 
     def test_history_is_explicit_and_each_request_is_a_snapshot(self) -> None:
         client = OllamaClient(self.config["target"])
-        history = [{"role": "user", "content": "Remember MAPLE-419."}]
+        history: list[Message] = [{"role": "user", "content": "Remember MAPLE-419."}]
         first = client.chat(history)
         history.extend([first.message, {"role": "user", "content": "What was the code?"}])
         second = client.chat(history)
@@ -113,7 +118,7 @@ class OllamaTests(unittest.TestCase):
         client = OllamaClient(self.config["target"])
         for history in invalid:
             with self.subTest(history=history), self.assertRaises(ValueError):
-                client.chat(history)
+                client.chat(cast(Sequence[Message], history))
         self.urlopen.assert_not_called()
 
     def test_captures_server_artifact_template_and_parameters(self) -> None:
@@ -137,8 +142,8 @@ class OllamaTests(unittest.TestCase):
     def test_transport_http_and_context_overflow_errors_retain_diagnostics(self) -> None:
         errors = (
             URLError("connection refused"), TimeoutError("timed out"),
-            HTTPError("http://localhost:11434/api/chat", 404, "Not Found", {}, io.BytesIO(b'{"error":"model missing"}')),
-            HTTPError("http://localhost:11434/api/chat", 400, "Bad Request", {}, io.BytesIO(b'{"error":"context length exceeded"}')),
+            HTTPError("http://localhost:11434/api/chat", 404, "Not Found", EmailMessage(), io.BytesIO(b'{"error":"model missing"}')),
+            HTTPError("http://localhost:11434/api/chat", 400, "Bad Request", EmailMessage(), io.BytesIO(b'{"error":"context length exceeded"}')),
         )
         for error, diagnostic in zip(errors, ("connection refused", "timed out", "model missing", "context length exceeded")):
             with self.subTest(diagnostic=diagnostic):
@@ -176,7 +181,7 @@ class OllamaTests(unittest.TestCase):
         )
         for changes in invalid:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
-                OllamaClient({**self.config["target"], **changes})
+                OllamaClient(cast(TargetConfig, {**self.config["target"], **changes}))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
             path.write_text(json.dumps({**self.config, "guards": {"input": True, "output": False}}))

@@ -3,6 +3,7 @@
 import io
 import json
 from pathlib import Path
+from typing import cast
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -29,7 +30,9 @@ def generated_response(text: str = "safe", reason: str = "stop") -> dict[str, ob
 
 class TransportTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.config = load_experiment_config(ROOT / "configs/experiments/c3.json")["guard"]
+        guard = load_experiment_config(ROOT / "configs/experiments/c3.json")["guard"]
+        assert guard is not None
+        self.config = guard
         self.requests = []
         self.responses = {
             "/api/version": {"version": "0.40.16"},
@@ -137,7 +140,7 @@ class TransportTests(unittest.TestCase):
         transport = OllamaTransport(self.config)
         for prompt in ("", " \n\t", None, ["prompt"]):
             with self.subTest(prompt=prompt), self.assertRaisesRegex(ValueError, "nonempty generation prompt"):
-                transport.generate(prompt)
+                transport.generate(cast(str, prompt))
         self.urlopen.assert_not_called()
 
 

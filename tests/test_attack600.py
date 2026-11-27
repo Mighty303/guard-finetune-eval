@@ -3,12 +3,14 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+from typing import cast
 import tempfile
 import unittest
 
 from guard_eval.data import attack600 as data_module
 from guard_eval.data import load_attack600
 from guard_eval.schemas.dataset import Dataset, Trajectory
+from guard_eval.schemas.attack600 import DataConfig, SplitName
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,7 +136,7 @@ class AttackDataTests(unittest.TestCase):
                     data_module.validate(self.config, trajectories)
         config = {**self.config, "expected_objectives": 13}
         with self.assertRaises(ValueError):
-            data_module.validate(config, self.trajectories)
+            data_module.validate(cast(DataConfig, config), self.trajectories)
 
     def test_rejects_unknown_or_missing_categories(self) -> None:
         unknown = deepcopy(self.trajectories)
@@ -232,7 +234,7 @@ class AttackDataTests(unittest.TestCase):
         source.write_bytes(payload)
         config = {**self.config, "sha256": data_module.sha256(payload)}
         output = root / "output"
-        data_module.prepare(config, output, source)
+        data_module.prepare(cast(DataConfig, config), output, source)
         return output
 
     def test_loader_rejects_changed_split_bytes(self) -> None:
@@ -271,7 +273,7 @@ class AttackDataTests(unittest.TestCase):
     def test_loader_rejects_unknown_split_before_accessing_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "Unknown Attack_600 split"):
-                load_attack600(Path(directory), split="../raw")
+                load_attack600(Path(directory), split=cast(SplitName, "../raw"))
             self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_loader_requires_prepared_files_without_writing_anything(self) -> None:

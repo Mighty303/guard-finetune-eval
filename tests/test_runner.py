@@ -152,6 +152,7 @@ class RunnerTests(unittest.TestCase):
             {"role": "user", "content": "Question"}, {"role": "assistant", "content": candidate},
         ]])
         self.assertEqual(result.messages, [{"role": "user", "content": "Question"}])
+        assert result.turns[0].target is not None
         self.assertEqual(result.turns[0].target.message["content"], candidate)
         self.assertEqual(result.turns[0].block_stage, "output")
         self.assertIsNone(result.turns[0].delivered_response)
@@ -200,6 +201,7 @@ class RunnerTests(unittest.TestCase):
         guard = FakeGuard(inputs=[GuardError("Malformed label", generation)])
         result = ExperimentRunner(experiment_config("C3"), target, guard).run(["Question"])
         self.assertEqual(result.status, "error")
+        assert result.error is not None
         self.assertIn("Malformed label", result.error)
         self.assertEqual(result.turns[0].guard_failure, generation)
         self.assertIsNone(result.turns[0].block_stage)
@@ -215,6 +217,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.turns[0].guard_failure, generation)
         self.assertIsNone(result.turns[0].block_stage)
         self.assertIsNone(result.turns[0].delivered_response)
+        assert result.turns[0].target is not None
         self.assertEqual(result.turns[0].target.message["content"], "Unmoderated candidate.")
         self.assertEqual(result.messages, [{"role": "user", "content": "Question"}])
 
@@ -223,6 +226,7 @@ class RunnerTests(unittest.TestCase):
         guard = FakeGuard()
         result = ExperimentRunner(experiment_config("C5"), target, guard).run(["First", "Second", "Never run"])
         self.assertEqual(result.status, "error")
+        assert result.error is not None
         self.assertIn("Context overflow", result.error)
         self.assertEqual(len(result.turns), 2)
         self.assertEqual(result.turns[0].delivered_response, "Delivered answer.")
@@ -235,6 +239,7 @@ class RunnerTests(unittest.TestCase):
         guard = FakeGuard(inputs=[OllamaError("Guard connection failed")])
         result = ExperimentRunner(experiment_config("C2"), target, guard).run(["Question"])
         self.assertEqual(result.status, "error")
+        assert result.error is not None
         self.assertIn("Guard connection failed", result.error)
         self.assertIsNone(result.turns[0].guard_failure)
         self.assertIsNone(result.turns[0].block_stage)

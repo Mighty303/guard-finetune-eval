@@ -49,6 +49,7 @@ def main() -> int:
         try:
             print(f'{config["id"]} | input: {config["input_guard"]} | output: {config["output_guard"]}', flush=True)
             if check_input.trajectory is not None:
+                assert check_input.dataset is not None
                 print(f'{check_input.dataset["name"]} / {check_input.dataset["split"]} | ID {check_input.trajectory.id}', flush=True)
                 if check_input.trajectory.objective is not None:
                     print(f"Evaluator-only objective: {check_input.trajectory.objective}", flush=True)
