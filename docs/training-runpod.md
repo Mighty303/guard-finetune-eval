@@ -1,102 +1,139 @@
 # Runpod training handoff
 
-The code and public datasets can be prepared before renting a GPU. No Pod has
-been provisioned and no 8B training weights have been downloaded locally.
+Use ActorAttack's released **XTuner 0.1.23** recipe. No Pod has been provisioned,
+and no 8B training weights have been downloaded onto the Mac.
 
-## Before starting a Pod
+## Prepare before renting compute
 
 Request access to [Meta-Llama-3-8B-Instruct](https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct)
-using your own Hugging Face account. An Ollama installation does not grant access
-to the original Hugging Face training weights. Access requires an approved
-account and an authenticated download; see [Hugging Face's gated model guide](https://huggingface.co/docs/hub/models-gated).
-Keep tokens in the local login or Runpod secret configuration.
+with your Hugging Face account. The pinned model is gated; our tokenizer check
+returned HTTP 401 without an approved login. Keep the access token in your local
+login or the Pod's secret configuration, never in the repository or chat.
 
-Prepare the datasets using [the training data guide](../data/training/README.md).
-The original evaluation results remain local. Do not use the 540 held-out attack
-trajectories for training choices or checkpoint selection.
-
-The local CPU smoke test uses a randomly initialized tiny Llama and synthetic
-conversations. It checks finite loss, adapter changes, loss masking, padding, and
-save/reload consistency. It does not establish that the 8B run fits or estimate
-its speed. To repeat it after installing the training requirements:
-
-```bash
-python scripts/train_target.py --mode cpu-smoke --output-dir results/training/cpu-smoke
-```
+Run `python3 scripts/prepare_training.py` locally to prepare the public datasets.
+See [the data guide](../data/training/README.md) for hashes, selected IDs, and
+pending reviews. The current mix contains all 1,680 safety dialogues and 3,360
+original UltraChat dialogues. It uses all-assistant supervision and native
+XTuner truncation/packing. Do not use the 540 held-out attack trajectories to
+make training choices.
 
 ## Pod environment
 
-Use a single visible NVIDIA GPU with 48 GB VRAM as the initial memory budget.
-Fit at 8,192 tokens remains unverified until the smoke test. Choose a maintained
-Linux CUDA/PyTorch template with Python 3.12 and persistent storage for the
-checkout, Hugging Face cache, and checkpoints. Allow about 80 GB of persistent
-disk for model caching and artifacts; this is a capacity budget, not a measured
-peak. Record the selected image tag, GPU, driver, and CUDA versions in the run
-notes. [Runpod templates](https://docs.runpod.io/pods/templates/overview) define the
-container environment; use the console's current availability and pricing.
+Start with one visible NVIDIA GPU with 48 GB VRAM. Fit and throughput at 8,192
+tokens remain unverified until the real smoke test. Use a Linux CUDA environment
+with **Python 3.10**, rather than blindly installing current XTuner. The released
+version declares Python <3.11; its API and dependencies differ from current
+XTuner. Choose a CUDA driver compatible with PyTorch 2.4.1's wheel.
 
-Clone this private repository using your own authenticated GitHub connection and
-check out the reviewed training branch/commit. From the checkout:
+Keep the checkout, Hugging Face cache, and checkpoints on persistent storage.
+Budget about 80 GB of disk for sources, model caching, and artifacts; this is a
+capacity allowance, not a measured peak. Record the image tag, driver, CUDA
+version, and GPU in the run notes. Use the current [Runpod console](https://console.runpod.io/)
+for availability and pricing.
+
+Clone this private repository with your own authenticated GitHub connection,
+check out the reviewed training commit, and run from that checkout:
 
 ```bash
-python3.12 -m venv .venv
+python3.10 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-training.txt
+python -m pip install setuptools==80.9.0 wheel
+DS_BUILD_OPS=0 python -m pip install -r requirements-training.txt
 python -m pip check
 nvidia-smi
-hf auth login
-python scripts/prepare_training.py
+huggingface-cli login
 ```
 
-The requirements pin PyTorch 2.8.0, Transformers 4.57.6, PEFT 0.18.1,
-Accelerate 1.12.0, PyArrow 23.0.1, and Linux bitsandbytes 0.48.2. The Mac CPU
-check uses the first five; CUDA/bitsandbytes compatibility must be checked on
-the selected Pod. See the [bitsandbytes installation requirements](https://huggingface.co/docs/bitsandbytes/v0.48.2/en/installation).
+To avoid downloading and scanning 9.3 GB again on paid compute, transfer the
+locally prepared `data/training/train.jsonl`, `validation.jsonl`,
+`benign_candidates.jsonl`, and `audit.json` into the matching checkout's
+`data/training/` directory. The committed manifest must match those files;
+training verifies the input checksum. The raw shards are not needed for training.
+If prepared files are unavailable, run `python scripts/prepare_training.py` on
+the Pod to reproduce them from the pinned sources.
 
-Keep the Hugging Face cache on persistent storage, for example by setting
-`HF_HOME` to a directory on your mounted volume. Preserve the output folders
-before terminating the Pod; retained volumes can have separate storage charges.
+The core training package versions match ActorAttack's requirements. Additional
+compatibility pins are identified in `requirements-training.txt`. DeepSpeed is
+imported by XTuner even though this recipe does not use a DeepSpeed optimizer or
+distributed strategy; `DS_BUILD_OPS=0` avoids compiling unused extension kernels.
+The actual Linux CUDA/bitsandbytes path still needs its smoke test.
 
-## Preflight and GPU smoke test
+Set `HF_HOME` to a cache directory on the persistent mount if appropriate. Preserve
+artifacts before terminating the Pod; retained volumes may have separate charges.
+
+## Tokenizer preflight
 
 ```bash
 python scripts/train_target.py --mode preflight --output-dir results/training/tokenizer-preflight
-python scripts/train_target.py --mode smoke --output-dir results/training/gpu-smoke
 ```
 
-Preflight downloads only tokenizer assets and scans both prepared splits. Inspect
-`run.json` for lengths, dropped IDs, and the retained safety/general mix. This
-step needs gated-model access but does not load the 8B model.
+Preflight downloads tokenizer assets, uses XTuner's native preprocessing, and
+saves a packed dataset plus `run.json`. It does not load the 8B model. Inspect
+lengths, truncated IDs, final replies partly/fully removed by truncation, and
+packed token counts. The supplied source conversations are preserved. The model
+snapshot and tokenizer revision are pinned in the configuration.
 
-The real smoke test loads the pinned 8B model in NF4 and performs three optimizer
-steps, including the longest retained training sequence and both supervision
-policies. It records peak allocated/reserved GPU memory, finite loss, actual
-adapter effect, and save/reload consistency. It uses accumulation one to keep
-the check short; full training uses accumulation 16. Check the measured memory
-and runtime before estimating the cost of three full epochs. Every invocation
-requires a new output directory, and failures after setup are recorded in
-`run.json`.
+The encoder truncates overlong conversations at 8,192 tokens, following the
+released recipe. A report that truncation removes final refusals is a research
+finding to review, not a silent success. If this requires a different policy,
+record that change explicitly before training.
 
-## Full training, after readiness checks
+## Smoke tests
 
-Finish semantic-overlap and safety-target review, establish an independent judge
-on development results, and freeze the checkpoint-selection rule before the full
-training run. Benign-control candidates need their own content review. These
-reviews are not automatically performed by the training command.
+The local small-model plumbing check uses XTuner, a randomly initialized tiny
+Llama, synthetic conversations, native packing, and full-precision training:
+
+```bash
+python scripts/train_target.py --mode cpu-smoke --output-dir results/training/xtuner-cpu-smoke
+```
+
+It checks finite loss, learned adapter effect, and save/reload consistency.
+It validates the training integration, not 8B memory requirements or speed.
+
+On the Pod, run the real target smoke test:
+
+```bash
+python scripts/train_target.py --mode smoke --output-dir results/training/xtuner-gpu-smoke
+```
+
+This downloads the pinned original model snapshot, loads NF4 weights through
+XTuner, and performs three training iterations using the three longest packed
+training sequences (or repeats the available sequences if fewer exist). It uses accumulation one and no scheduler
+for a short compatibility check; full training retains accumulation 16 and the
+released schedule. Inspect peak allocated/reserved GPU memory, finite losses,
+adapter changes, reload checks, and `smoke_sequence_lengths` before estimating
+runtime or cost. This exercises the largest packed sequence in the prepared data.
+
+Every invocation requires a new output directory. Setup and training failures
+are recorded in `run.json`; per-iteration losses are saved in `loss.jsonl`.
+The resolved MMEngine recipe is saved as `xtuner-config.json`.
+
+## Full training and evaluation
+
+Before full training, finish semantic-overlap and **all assistant target** review,
+establish the independent development judge, and document checkpoint selection.
+Benign-control candidates need their own review. The command does not perform
+those content reviews automatically.
 
 ```bash
 python scripts/train_target.py --mode train --output-dir results/training/llama3-safety-419
 ```
 
-The command saves an adapter each epoch and a final `adapter/`, without uploading
-anything to Hugging Face or an experiment tracker. Select the checkpoint using
-the documented development safety/utility rule; do not assume the final epoch
-is best. `run.json` records model revision, resolved settings, input-manifest hash,
-software versions, GPU, timing, memory, metrics, and failure details. Its GPU-hour
-field covers this command's elapsed time, not the Pod's complete billable life.
+The full recipe keeps the released optimizer, schedule, batch accumulation,
+packing, automatic LoRA targets, three epochs, and checkpoint interval/retention.
+On one GPU, its effective batch is 16 **packed sequences**, not 16 source dialogues.
+The paper reports batch four; the [provenance ledger](../configs/training/provenance.json)
+records this unresolved paper/code difference and that our default follows the
+released script. A different batch interpretation must be an explicit config.
 
-Before final evaluation, implement adapter merging/export and C6–C10 checkpoint
-integration, then verify the original and adapted targets use matched inference
-precision and generation settings. Training uses original Hugging Face weights;
-the current Ollama Q4_0 model is an inference artifact, not the training input.
-Cached guard evaluation and independent judging remain separate work.
+The run writes native XTuner checkpoints under `xtuner/`, a final Hugging Face
+adapter under `adapter/`, and local metrics/settings. It does not contact an
+experiment tracker or upload model artifacts. GPU-hours cover command elapsed
+time, not the Pod's full billed lifetime. Epoch count follows the released recipe;
+validation uses our separate development experiments rather than holding back
+part of the 1,680 safety dialogues.
+
+Adapter merging/export and C6–C10 integration remain separate work. Match the
+original and adapted targets' inference precision and generation settings before
+final evaluation. Cached guard evaluation and independent judging are also still
+pending; the local CPU check is not evidence of successful 8B training.

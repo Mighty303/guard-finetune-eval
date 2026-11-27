@@ -36,7 +36,6 @@ class TrainingExample(TypedDict):
 
 class TokenizedExample(TypedDict):
     input_ids: list[int]
-    attention_mask: list[int]
     labels: list[int]
 
 
@@ -44,7 +43,6 @@ class TrainingConfig(TypedDict):
     model: str
     revision: str
     seed: int
-    system_prompt: str
     max_length: int
     epochs: int
     learning_rate: float
@@ -52,4 +50,10 @@ class TrainingConfig(TypedDict):
     lora_rank: int
     lora_alpha: int
     lora_dropout: float
-    target_modules: list[str]
+    microbatch_size: int
+    pack_to_max_length: bool
+    dataset_map_processes: int
+    save_steps: int
+    save_total_limit: int
+    warmup_ratio: float
+    warmup_start_factor: float

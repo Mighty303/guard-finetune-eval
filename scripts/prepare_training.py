@@ -14,7 +14,7 @@ from guard_eval.data.attack600 import acquire_source, read_source, source_url, v
 from guard_eval.schemas.attack600 import DataConfig
 from guard_eval.schemas.training import TrainingDataConfig
 from guard_eval.training.data import prepare, write_prepared
-from guard_eval.training.sources import acquire, parquet_rows
+from guard_eval.training.sources import acquire, ultrachat_rows
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,10 +37,8 @@ def main() -> None:
         safety_paths = acquire(config["safety"], args.source_dir)
         ultra_paths = acquire(config["ultrachat"], args.source_dir)
         safety = cast(list[dict[str, object]], json.loads(safety_paths[0].read_bytes()))
-        train_paths = [p for p in ultra_paths if p.name.startswith("train_sft-")]
-        test_paths = [p for p in ultra_paths if p.name.startswith("test_sft-")]
         payloads, manifest = prepare(config, safety, cast(list[dict[str, object]], cast(object, attacks)),
-                                     parquet_rows(train_paths), parquet_rows(test_paths), attack_config["sha256"])
+                                     ultrachat_rows(ultra_paths), attack_config["sha256"])
         write_prepared(args.output_dir, payloads, manifest)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Training preparation failed: {exc}\n")

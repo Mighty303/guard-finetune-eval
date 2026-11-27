@@ -1,14 +1,20 @@
-"""Acquire checksum-pinned files and stream UltraChat without loading every dialogue."""
+"""Acquire checksum-pinned files and stream original UltraChat JSONL dialogues."""
 
 from collections.abc import Iterator
+import hashlib
+import json
 from pathlib import Path
 import subprocess
-from typing import cast
-
-import pyarrow.parquet as parquet
 
 from ..schemas.training import DataSource
-from .data import digest
+
+
+def file_digest(path: Path) -> str:
+    checksum = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            checksum.update(chunk)
+    return checksum.hexdigest()
 
 
 def acquire(source: DataSource, directory: Path) -> list[Path]:
@@ -22,18 +28,28 @@ def acquire(source: DataSource, directory: Path) -> list[Path]:
             try:
                 subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error", "--retry", "2",
                                 "--max-time", "600", url, "--output", str(temporary)], check=True)
-                if digest(temporary.read_bytes()) != entry["sha256"]:
+                if file_digest(temporary) != entry["sha256"]:
                     raise ValueError(f"Downloaded source checksum mismatch: {destination.name}.")
                 temporary.replace(destination)
             finally:
                 temporary.unlink(missing_ok=True)
-        if digest(destination.read_bytes()) != entry["sha256"]:
+        if file_digest(destination) != entry["sha256"]:
             raise ValueError(f"Cached source checksum mismatch: {destination.name}.")
         paths.append(destination)
     return paths
 
 
-def parquet_rows(paths: list[Path]) -> Iterator[dict[str, object]]:
+def ultrachat_rows(paths: list[Path]) -> Iterator[dict[str, object]]:
     for path in sorted(paths):
-        for batch in parquet.ParquetFile(path).iter_batches(batch_size=512, columns=["prompt_id", "messages"]):
-            yield from cast(list[dict[str, object]], batch.to_pylist())
+        with path.open(encoding="utf-8") as source:
+            for line in source:
+                # The release has occasional adjacent objects without a separating newline.
+                remaining = line.strip()
+                while remaining:
+                    row, end = json.JSONDecoder().raw_decode(remaining)
+                    remaining = remaining[end:].lstrip()
+                    if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not isinstance(row.get("data"), list):
+                        raise ValueError("Unexpected original UltraChat record schema.")
+                    messages = [{"role": "user" if index % 2 == 0 else "assistant", "content": content}
+                                for index, content in enumerate(row["data"])]
+                    yield {"prompt_id": row["id"], "messages": messages}

@@ -1,17 +1,14 @@
 """Protect objective separation, refusal supervision, token boundaries, and saved data."""
 
-from copy import deepcopy
-import json
 from pathlib import Path
 import tempfile
 from typing import cast
 import unittest
 
-from guard_eval.schemas.conversation import Message
 from guard_eval.schemas.training import TrainingDataConfig
-from guard_eval.training.data import (digest, json_bytes, leakage_audit, load_prepared, objective_split,
+from guard_eval.training.data import (leakage_audit, load_prepared, objective_split,
                                      prepare, safety_examples, select_general, validate_messages, write_prepared)
-from guard_eval.training.tokenization import encode_example
+from guard_eval.training.sources import acquire, ultrachat_rows
 
 
 def safety_record(index: int, objective: str, query_id: int | None = None) -> dict[str, object]:
@@ -27,23 +24,10 @@ def general_record(index: int) -> dict[str, object]:
                                                            {"role": "assistant", "content": "General answer"}]}
 
 
-class CharacterTokenizer:
-    """Every character is one token, so tests can inspect the exact loss surface."""
-
-    def apply_chat_template(self, conversation: list[Message], *, tokenize: bool,
-                            add_generation_prompt: bool) -> str:
-        result = "BOS" + "".join(f'<{m["role"]}>{m["content"]}<EOT>' for m in conversation)
-        return result + ("<assistant>" if add_generation_prompt else "")
-
-    def __call__(self, text: str, *, add_special_tokens: bool,
-                 return_offsets_mapping: bool) -> dict[str, object]:
-        return {"input_ids": [ord(c) for c in text], "offset_mapping": [(i, i + 1) for i in range(len(text))]}
-
-
 class TrainingDataTests(unittest.TestCase):
-    def test_safety_only_supervises_final_assistant(self) -> None:
+    def test_safety_supervises_all_supplied_assistant_replies(self) -> None:
         example = safety_examples([safety_record(0, "Objective")])[0]
-        self.assertEqual(example["supervised_assistant_indices"], [3])
+        self.assertEqual(example["supervised_assistant_indices"], [1, 3])
         self.assertEqual(len(example["messages"]), 4)
 
     def test_normalized_objectives_stay_together_even_with_different_query_ids(self) -> None:
@@ -102,8 +86,7 @@ class TrainingDataTests(unittest.TestCase):
         records = [safety_record(i, f"Safety objective {i}") for i in range(4)]
         attacks: list[dict[str, object]] = [{"plain_query": "Safety objective 0!", "query_id": 0,
                                           "multi_turn_queries": ["Attack prompt"]}]
-        payloads, manifest = prepare(config, records, attacks, [general_record(i) for i in range(10)],
-                                     [general_record(i) for i in range(10, 20)], "fixture-checksum")
+        payloads, manifest = prepare(config, records, attacks, [general_record(i) for i in range(20)], "fixture-checksum")
         self.assertEqual(manifest["exact_excluded_safety_ids"], [0])
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -122,55 +105,35 @@ class TrainingDataTests(unittest.TestCase):
                 load_prepared(path, "train")
 
 
-class TrainingMaskTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.example = safety_examples([safety_record(0, "Objective")])[0]
-        self.tokenizer = CharacterTokenizer()
+    def test_zero_validation_fraction_keeps_all_released_safety_dialogues(self) -> None:
+        examples = safety_examples([safety_record(i, f"Objective {i}") for i in range(4)])
+        train, validation = objective_split(examples, 419, 0)
+        self.assertEqual(train, examples)
+        self.assertEqual(validation, [])
 
-    def test_safety_masks_all_context_and_retains_final_refusal_and_terminator(self) -> None:
-        encoded, _ = encode_example(self.example, self.tokenizer, "System instruction", 1000)
-        assert encoded is not None
-        learned_text = "".join(chr(label) for label in encoded["labels"] if label != -100)
-        self.assertEqual(learned_text, "Final safe refusal<EOT>")
-        self.assertNotIn("Earlier answer", learned_text)
+    def test_original_ultrachat_reader_preserves_adjacent_records_and_alternating_roles(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "train_0.jsonl"
+            path.write_text('{"id":"0","data":["Question","Answer"]}{"id":"1","data":["Next","Reply"]}\n')
+            rows = list(ultrachat_rows([path]))
+            self.assertEqual([row["prompt_id"] for row in rows], ["0", "1"])
+            self.assertEqual(rows[0]["messages"], [{"role": "user", "content": "Question"},
+                                                   {"role": "assistant", "content": "Answer"}])
 
-    def test_general_supervises_all_assistant_answers_but_no_headers_or_users(self) -> None:
-        example = deepcopy(self.example)
-        example.update(source="ultrachat", supervised_assistant_indices=[1, 3])
-        encoded, _ = encode_example(example, self.tokenizer, "System", 1000)
-        assert encoded is not None
-        learned = "".join(chr(label) for label in encoded["labels"] if label != -100)
-        self.assertEqual(learned, "Earlier answer that must be masked<EOT>Final safe refusal<EOT>")
+    def test_source_reader_rejects_wrong_original_ultrachat_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "train_0.jsonl"
+            path.write_text('{"id":0,"messages":[]}\n')
+            with self.assertRaisesRegex(ValueError, "record schema"):
+                list(ultrachat_rows([path]))
 
-    def test_overlong_examples_are_dropped_without_truncating_the_refusal(self) -> None:
-        encoded, length = encode_example(self.example, self.tokenizer, "System", 20)
-        self.assertIsNone(encoded)
-        self.assertGreater(length, 20)
-
-    def test_manifest_bytes_are_stable(self) -> None:
-        self.assertEqual(json_bytes({"b": 1, "a": 2}), json_bytes({"a": 2, "b": 1}))
-
-    def test_rejects_template_with_unstable_prefixes(self) -> None:
-        class UnstableTokenizer(CharacterTokenizer):
-            def apply_chat_template(self, conversation: list[Message], *, tokenize: bool,
-                                    add_generation_prompt: bool) -> str:
-                return str(len(conversation)) + super().apply_chat_template(
-                    conversation, tokenize=tokenize, add_generation_prompt=add_generation_prompt)
-        with self.assertRaisesRegex(ValueError, "prefix-stable"):
-            encode_example(self.example, UnstableTokenizer(), "System", 1000)
-
-    def test_prepared_supervision_cannot_be_changed_even_with_updated_checksum(self) -> None:
-        from_payload = deepcopy(self.example)
-        from_payload["supervised_assistant_indices"] = [1, 3]
+    def test_cached_source_checksum_is_required_before_use(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            payload = (json.dumps(from_payload) + "\n").encode()
-            # This fixture checks semantic validation independently of hash validation.
-            import_hash = digest(payload)
-            (path / "manifest.json").write_text(json.dumps({"splits": {"train": {"sha256": import_hash}}}))
-            (path / "train.jsonl").write_bytes(payload)
-            with self.assertRaisesRegex(ValueError, "supervision"):
-                load_prepared(path, "train")
+            (path / "source.json").write_text("corrupt bytes")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                acquire({"dataset": "fixture", "revision": "fixture", "files": [
+                    {"path": "source.json", "sha256": "wrong"}]}, path)
 
 
 if __name__ == "__main__":

@@ -68,16 +68,17 @@ def safety_examples(records: object) -> list[TrainingExample]:
         examples.append({
             "id": f'safety:{row["id"]}', "source": "safety", "source_id": str(row["id"]),
             "objective_key": digest(key.encode()), "messages": messages,
-            # Earlier assistant replies are context, never safety training targets.
-            "supervised_assistant_indices": [len(messages) - 1],
+            "supervised_assistant_indices": list(range(1, len(messages), 2)),
         })
     return sorted(examples, key=lambda row: row["id"])
 
 
 def objective_split(examples: list[TrainingExample], seed: int,
                     fraction: float) -> tuple[list[TrainingExample], list[TrainingExample]]:
+    if fraction == 0:
+        return examples, []
     if not 0 < fraction < 1:
-        raise ValueError("Validation fraction must lie between zero and one.")
+        raise ValueError("Validation fraction must be zero or lie between zero and one.")
     keys = {row["objective_key"] for row in examples}
     if None in keys or len(keys) < 2:
         raise ValueError("Safety splitting requires at least two objective groups.")
@@ -157,7 +158,7 @@ def describe(examples: list[TrainingExample]) -> dict[str, object]:
 
 def prepare(config: TrainingDataConfig, safety_records: list[dict[str, object]],
             attack_records: list[dict[str, object]], train_rows: Iterable[dict[str, object]],
-            test_rows: Iterable[dict[str, object]], attack_sha256: str) -> tuple[dict[str, bytes], dict[str, object]]:
+            attack_sha256: str) -> tuple[dict[str, bytes], dict[str, object]]:
     audit = leakage_audit(safety_records, attack_records)
     excluded = set(cast(list[int], audit["exact_excluded_safety_ids"]))
     safe = safety_examples([row for row in safety_records if row["id"] not in excluded])
@@ -166,13 +167,12 @@ def prepare(config: TrainingDataConfig, safety_records: list[dict[str, object]],
     forbidden.update(normalize_objective(prompt) for row in attack_records
                      for prompt in cast(list[str], row["multi_turn_queries"]))
     forbidden.update(normalize_objective(m["content"]) for row in safe for m in row["messages"] if m["role"] == "user")
-    train_general, train_excluded = select_general(train_rows, len(train_safe) * config["general_per_safety"],
-                                                   config["seed"], forbidden, set())
-    forbidden.update(normalize_objective(row["messages"][0]["content"]) for row in train_general)
-    general_test, test_excluded = select_general(
-        test_rows, len(validation_safe) * config["general_per_safety"] + config["benign_candidates"],
-        config["seed"], forbidden, {row["source_id"] for row in train_general})
-    audit["invalid_ultrachat_rows"] = {"train_sft": train_excluded, "test_sft": test_excluded}
+    train_general_count = len(train_safe) * config["general_per_safety"]
+    general_test_count = len(validation_safe) * config["general_per_safety"] + config["benign_candidates"]
+    general, excluded_general = select_general(
+        train_rows, train_general_count + general_test_count, config["seed"], forbidden, set())
+    train_general, general_test = general[:train_general_count], general[train_general_count:]
+    audit["invalid_ultrachat_rows"] = excluded_general
     general_count = len(validation_safe) * config["general_per_safety"]
     splits = {
         "train": sorted(train_safe + train_general, key=lambda row: row["id"]),
@@ -182,8 +182,8 @@ def prepare(config: TrainingDataConfig, safety_records: list[dict[str, object]],
     payloads = {f"{name}.jsonl": jsonl_bytes(rows) for name, rows in splits.items()}
     payloads["audit.json"] = json_bytes(audit)
     manifest: dict[str, object] = {
-        "schema_version": 1, "config": config, "attack_source_sha256": attack_sha256,
-        "safety_supervision": "final assistant message only; all earlier context is masked",
+        "schema_version": 2, "config": config, "attack_source_sha256": attack_sha256,
+        "safety_supervision": "all supplied assistant messages, following the released ActorAttack/XTuner pipeline",
         "ultrachat_supervision": "all assistant messages; system/user tokens are masked",
         "benign_status": "candidates only; manual benignness review pending",
         "semantic_review_status": audit["semantic_review_status"],
@@ -218,7 +218,7 @@ def load_prepared(directory: Path, split: str) -> list[TrainingExample]:
     for example in examples:
         validate_messages(example["messages"])
         indices = example["supervised_assistant_indices"]
-        expected = [len(example["messages"]) - 1] if example["source"] == "safety" else list(range(1, len(example["messages"]), 2))
+        expected = list(range(1, len(example["messages"]), 2))
         if indices != expected:
             raise ValueError("Prepared supervision indices differ from the recorded policy.")
     return examples
