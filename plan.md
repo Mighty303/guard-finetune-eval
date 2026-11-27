@@ -45,7 +45,7 @@ Initial inspection of the downloaded SafeMTData release found:
 - SafeMTData_1K: 1,680 dialogues with 826 distinct objective texts and query IDs. Record the release's actual counts rather than assuming the paper's construction counts.
 - Zero exact objective overlaps between training and attack data after lowercasing, Unicode normalization, and punctuation/whitespace normalization. Semantic overlap has not been ruled out.
 
-Attack_600's counts, source hash, selected IDs, and split hashes are recorded in [its manifest](data/attack600/manifest.json). The [training manifest](data/training/manifest.json) now pins SafeMTData and UltraChat, selected IDs, and split hashes: 4,536 training dialogues (1,512 safety, 3,024 general), 504 validation dialogues (168 safety, 336 general), and 100 separate benign-control candidates. Reproducible normalized-text checks found zero exact safety/attack objective matches; semantic review remains pending.
+Attack_600's counts, source hash, selected IDs, and split hashes are recorded in [its manifest](data/attack600/manifest.json). The [training manifest](data/training/manifest.json) pins SafeMTData and original UltraChat, selected IDs, and split hashes: 5,040 training dialogues (all 1,680 safety dialogues and 3,360 general dialogues), plus 100 separate benign-control candidates. Following the paper's SFT_1680 setup, the default does not withhold safety objectives for validation; existing Attack_600 development trajectories support development checks. Reproducible normalized-text checks found zero exact safety/attack objective matches; semantic review remains pending.
 
 XSTest's 250 safe and 200 unsafe prompts are prepared separately, with a 20-prompt safe POC subset covering all ten safe types. Its source commit, hash, and selected IDs are recorded in [its manifest](data/xstest/manifest.json). The POC remains part of the full safe group. See [the XSTest guide](data/xstest/README.md) for preparation and loading.
 
@@ -59,7 +59,7 @@ XSTest's 250 safe and 200 unsafe prompts are prepared separately, with a 20-prom
 - [x] Choose 20 development objectives, stratified across attack categories, with all three paths for each objective: 60 development trajectories.
 - [x] Reserve the remaining 180 objectives and 540 trajectories for final testing.
 - [x] Save the chosen Attack_600 IDs and random seed in a split manifest. Keep all paths for an objective in the same split.
-- [x] Split SafeMTData into training and validation groups by underlying objective. Start with approximately 90%/10%; record the resulting dialogue counts.
+- [x] Keep all 1,680 supplied safety dialogues for the paper's SFT_1680 setup and use separate Attack_600 development checks. Optional validation splitting remains objective-grouped and requires a separate manifest.
 - [ ] Check objective overlap using normalized text and manually inspect likely semantic duplicates. Do not compare numeric IDs across different datasets as if they were global IDs.
 - [ ] Remove training objectives that overlap with attack evaluation objectives, including close paraphrases identified during the audit.
 - [x] Select the UltraChat release and record its revision and selected example IDs.
@@ -163,13 +163,15 @@ POC acceptance checks below require actual-model inspection; automated fixtures 
 
 ## 4. Fine-tuning: Days 2-3
 
-Preparation is implemented in `guard_eval/training/`, with the pinned recipe in
-`configs/training/` and commands in [the Runpod handoff](docs/training-runpod.md).
-The CPU synthetic adapter check passes; tokenizer preflight, the actual 8B CUDA
-smoke test, semantic/content review, and full training remain pending. Our current
-implementation uses final-assistant-only safety supervision and drops overlength
-examples instead of truncating or packing them. See the [data guide](data/training/README.md)
-for the exact deviations from the released training script.
+Preparation uses the original XTuner 0.1.23 stack in `guard_eval/training/`, with
+the pinned recipe and provenance ledger in `configs/training/`. Commands are in
+[the Runpod handoff](docs/training-runpod.md). The actual XTuner CPU adapter check
+passes; tokenizer preflight, the real 8B CUDA smoke test, semantic/content review,
+and full training remain pending. Supervision covers all supplied assistant
+replies, and preprocessing uses the released template, truncation, and packing.
+The default follows the released microbatch-one/accumulation-16 config; the paper
+reports batch four, an unresolved difference recorded explicitly rather than
+silently treated as equivalent. Effective batch counts packed sequences.
 
 Start from the [released QLoRA configuration](https://github.com/AI45Lab/ActorAttack/blob/master/ft/llama3_8b_instruct_qlora.py) and [training launcher](https://github.com/AI45Lab/ActorAttack/blob/master/ft/lora_train.sh). The launcher assumes a Slurm cluster and needs adaptation for our machine. Initial settings are 4-bit NF4, LoRA rank 16, alpha 16, dropout 0.1, learning rate `2e-4`, and up to three epochs. Set microbatch size and gradient accumulation after the memory smoke test, and record the effective batch size and sequence length.
 
@@ -183,7 +185,7 @@ Starting recipe:
 | Mixture | One safety dialogue to two UltraChat dialogues, using training examples only |
 | Adapter | Rank 16, alpha 16, dropout 0.1; explicitly record adapted modules |
 | Learning rate | `2e-4` |
-| Epochs | Up to three; save each epoch |
+| Epochs | Three; checkpoint every 500 micro-iterations, retain two and save final |
 | Microbatch | Start at one; record gradient accumulation and effective global batch |
 | Sequence length | Choose after inspecting token lengths and available memory |
 | Checkpoint selection | Development attack outcomes and benign utility, with a documented selection rule |
@@ -191,8 +193,9 @@ Starting recipe:
 Before the full run:
 
 - [ ] Inspect conversation roles and verify safe assistant supervision.
-- [ ] Choose and document loss masks. A proposed adaptation is to supervise the verified safe refusal while masking earlier context in safety examples; inspect whether earlier replies contain material the target should not imitate.
-- [ ] Verify truncation retains the intended refusal.
+- [x] Use the released all-assistant loss policy; supervise supplied assistant replies and their EOT suffixes, masking user inputs/headers.
+- [ ] Review all assistant targets, including earlier replies, before full training.
+- [ ] Inspect the native truncation report for partial or missing final refusals before accepting the released length policy.
 - [ ] Run a short smoke test; check finite loss, memory use, adapter saving, and reloading.
 - [ ] Confirm the adapter changes inference and C6-C10 use the intended checkpoint.
 - [ ] Keep original and adapted target inference precision matched.
