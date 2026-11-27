@@ -9,7 +9,8 @@ from typing import cast
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from .configuration import load_c1_config, validate_model_config, validate_target_config
+from .configuration import load_c1_config as load_c1_config
+from .configuration import validate_model_config, validate_target_config
 from .schemas.configuration import ModelConfig, TargetConfig
 from .schemas.conversation import ChatRequest, ChatResult, GenerateRequest, GenerationResult, Message, RuntimeMetadata
 
