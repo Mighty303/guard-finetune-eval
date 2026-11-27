@@ -33,20 +33,24 @@ python3 scripts/check_experiment.py --config configs/experiments/c5.json --xstes
 
 This requires Ollama server 0.40.16+ and the selected profiles' installed models. Each invocation starts fresh history, prints delivered replies, and saves resolved settings, model metadata, guard decisions, and generated/delivered responses under `results/`. A block ends the attempt; blocked output is saved for research inspection and withheld from delivery. See the [configuration guide](configs/README.md) for settings, errors, custom prompts, and manual acceptance checks. The earlier `scripts/check_c1.py --attack-id 204` command remains available.
 
-Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), grouped by domain. Preparation and loading remain in `guard_eval/data/`; `configuration.py` resolves settings, `ollama.py` handles model requests, `guard.py` classifies input/output, and `runner.py` applies the selected policy. Scripts provide command-line entry points.
+Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), grouped by domain. Preparation and loading remain in `guard_eval/data/`; `configuration.py` resolves settings, `ollama.py` handles model requests, `guard.py` classifies input/output, and `runner.py` applies the selected policy. Batch execution and exports live in `guard_eval/benchmark/`; HTTP routes and testing-page services live in `guard_eval/web/`. Scripts provide command-line entry points.
 
 ## Local testing page
 
-For Python development, install the pinned linter in a virtual environment:
+For Python development, install the pinned lint and type-check tools in a virtual environment:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m ruff check .
+.venv/bin/python -m pyright
+.venv/bin/python -m unittest discover -s tests -q
 ```
 
-The same lint check runs on pushes and pull requests. `E402` rejects imports
-after module code, and `PLC0415` rejects imports inside functions or classes.
+The same checks run on pushes and pull requests. Pyright checks the runtime,
+scripts, and tests using the shared configuration also read by Pylance.
+`E402` rejects imports after module code, and `PLC0415` rejects imports inside
+functions or classes.
 Direct command-line scripts retain Ruff's documented exception for `sys.path`
 setup before package imports; module constants follow the import block.
 

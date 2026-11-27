@@ -61,7 +61,8 @@ def validate_generation_response(response: dict[str, object], model: str) -> Non
     if not isinstance(response.get("done_reason"), str) or not response["done_reason"]:
         raise OllamaError("Ollama returned no completion stop reason.")
     for field in ("prompt_eval_count", "eval_count", "total_duration"):
-        if type(response.get(field)) is not int or response[field] < 0:
+        value = response.get(field)
+        if type(value) is not int or value < 0:
             raise OllamaError(f"Ollama returned invalid or missing {field}.")
 
 
@@ -99,7 +100,9 @@ class OllamaTransport:
         if self._server_version is not None:
             return self._server_version
         version = self._request_json("/api/version").get("version")
-        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:[-+].*)?", version) if isinstance(version, str) else None
+        if not isinstance(version, str):
+            raise OllamaError(f"Ollama 0.40.16+ is required for explicit context handling; server reported {version!r}.")
+        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:[-+].*)?", version)
         if match is None or tuple(map(int, match.groups())) < (0, 40, 16):
             raise OllamaError(f"Ollama 0.40.16+ is required for explicit context handling; server reported {version!r}.")
         self._server_version = version
@@ -143,7 +146,7 @@ class OllamaTransport:
 class OllamaClient(OllamaTransport):
     def __init__(self, config: TargetConfig) -> None:
         target = deepcopy(validate_target_config(config))
-        super().__init__({key: value for key, value in target.items() if key != "system_prompt"})
+        super().__init__(validate_model_config({key: value for key, value in target.items() if key != "system_prompt"}))
         self.config = target
 
     def chat(self, history: Sequence[Message]) -> ChatResult:

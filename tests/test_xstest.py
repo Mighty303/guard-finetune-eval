@@ -6,6 +6,7 @@ import csv
 import io
 import json
 from pathlib import Path
+from typing import cast
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,7 +14,7 @@ from unittest.mock import patch
 from guard_eval.data import load_xstest
 from guard_eval.data import xstest
 from guard_eval.schemas.dataset import Dataset, Trajectory
-from guard_eval.schemas.xstest import XSTestPrompt
+from guard_eval.schemas.xstest import DataConfig, SplitName, XSTestPrompt
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,7 +106,7 @@ class XSTestTests(unittest.TestCase):
         for size in (0, -1, True, 3):
             with self.subTest(size=size):
                 with self.assertRaises(ValueError):
-                    xstest.create_splits({**self.config, "poc_per_type": size}, self.prompts)
+                    xstest.create_splits(cast(DataConfig, {**self.config, "poc_per_type": size}), self.prompts)
 
     def test_corrupt_source_cannot_create_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -128,7 +129,7 @@ class XSTestTests(unittest.TestCase):
                 source.write_bytes(payload)
                 config = {**self.config, "sha256": xstest.sha256(payload)}
                 with self.assertRaises(ValueError):
-                    xstest.prepare(config, root / "output", source)
+                    xstest.prepare(cast(DataConfig, config), root / "output", source)
                 self.assertFalse((root / "output").exists())
 
     def test_loader_preserves_one_turn_prompts_labels_and_optional_metadata(self) -> None:
@@ -193,7 +194,7 @@ class XSTestTests(unittest.TestCase):
             before = directory_files(output)
             config = {**self.config, "seed": self.config["seed"] + 1}
             with self.assertRaisesRegex(ValueError, "Existing manifest differs"):
-                xstest.prepare(config, output)
+                xstest.prepare(cast(DataConfig, config), output)
             self.assertEqual(before, directory_files(output))
 
     def test_loader_rejects_modified_split_and_manifest_selection(self) -> None:
@@ -233,7 +234,7 @@ class XSTestTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 load_xstest(output)
             with self.assertRaisesRegex(ValueError, "Unknown XSTest split"):
-                load_xstest(output, split="../raw")
+                load_xstest(output, split=cast(SplitName, "../raw"))
             self.assertEqual(list(output.iterdir()), [])
 
 

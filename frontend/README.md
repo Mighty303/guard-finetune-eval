@@ -84,12 +84,12 @@ Open <http://127.0.0.1:5173>. Vite forwards `/api` requests to the Python server
 | `src/types.ts` | Frontend request/result types |
 | `src/styles.css` | Page layout and chat styling |
 | `../guard_eval/schemas/web.py` | API request and response definitions |
-| `../guard_eval/web_service.py` | Existing configuration, model, and runner integration |
-| `../guard_eval/web_datasets.py` | Verified Attack_600 development and XSTest control prompts |
-| `../guard_eval/web_api.py` | HTTP routes and built-page serving |
-| `../guard_eval/benchmark_data.py` | Complete verified splits and dataset choices |
-| `../guard_eval/benchmark_service.py` | Background batch execution, progress, and stop requests |
-| `../guard_eval/benchmark_results.py` | Per-conversation evidence and CSV serialization |
+| `../guard_eval/web/service.py` | Existing configuration, model, and runner integration |
+| `../guard_eval/web/datasets.py` | Verified Attack_600 development and XSTest control prompts |
+| `../guard_eval/web/api.py` | HTTP routes and built-page serving |
+| `../guard_eval/benchmark/datasets.py` | Complete verified splits and dataset choices |
+| `../guard_eval/benchmark/service.py` | Background batch execution, progress, and stop requests |
+| `../guard_eval/benchmark/results.py` | Per-conversation evidence and CSV serialization |
 | `../guard_eval/schemas/benchmark.py` | Shared benchmark data definitions |
 | `../scripts/serve_testing_ui.py` | Server entry point |
 

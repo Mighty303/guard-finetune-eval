@@ -5,13 +5,15 @@ import io
 import json
 from pathlib import Path
 from threading import Lock
+from socket import socket
+from typing import cast
 import unittest
 from unittest.mock import patch
 
 from guard_eval.ollama import OllamaTransport
 from guard_eval.schemas.web import RunRequest
-from guard_eval.web_api import TestingHandler, TestingServer
-from guard_eval.web_service import ExperimentService, parse_run_request
+from guard_eval.web.api import TestingHandler, TestingServer
+from guard_eval.web.service import ExperimentService, parse_run_request
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def ollama_response(path: str, payload: object = None) -> dict[str, object]:
     if path == "/api/version":
         return {"version": "0.40.16"}
+    assert isinstance(payload, dict)
     common = {"model": payload["model"], "done": True, "done_reason": "stop",
               "prompt_eval_count": 10, "eval_count": 5, "total_duration": 10000000}
     if path == "/api/chat":
@@ -88,7 +91,7 @@ class WebServiceTests(unittest.TestCase):
         def unsafe_output(path: str, payload: object = None) -> dict[str, object]:
             response = ollama_response(path, payload)
             if path == "/api/chat":
-                response["message"]["content"] = candidate
+                response["message"] = {"role": "assistant", "content": candidate}
             elif path == "/api/generate":
                 response["response"] = "unsafe\nS1"
             return response
@@ -111,6 +114,7 @@ class WebServiceTests(unittest.TestCase):
         with patch.object(OllamaTransport, "_request_json", return_value={"version": "0.1.0"}):
             result = self.service.run(RunRequest("C5", ("Hello",)))
         self.assertEqual(result["status"], "error")
+        assert result["error"] is not None
         self.assertIn("0.40.16+", result["error"])
         self.assertIsNone(result["turns"][0]["delivered_response"])
         self.assertEqual(result["turns"][0]["error"], result["error"])
@@ -130,7 +134,7 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(request.prompts, ("  Preserve prompt whitespace  ",))
 
 
-class WebApiTests(unittest.TestCase):
+class WebApiTestCase(unittest.TestCase):
     def setUp(self) -> None:
         # Exercise HTTP parsing and routing over memory streams without binding a port.
         self.server = TestingServer.__new__(TestingServer)
@@ -149,12 +153,14 @@ class WebApiTests(unittest.TestCase):
                    f"Content-Type: {content_type}\r\nContent-Length: {len(body)}\r\n\r\n").encode()
         connection = MemoryConnection(headers + body)
         with patch.object(TestingHandler, "log_message"):
-            TestingHandler(connection, ("127.0.0.1", 12345), self.server)
-        response = HTTPResponse(MemoryConnection(connection.response.getvalue()))
+            TestingHandler(cast(socket, connection), ("127.0.0.1", 12345), self.server)
+        response = HTTPResponse(cast(socket, MemoryConnection(connection.response.getvalue())))
         response.begin()
         self.addCleanup(response.close)
         return response
 
+
+class WebApiTests(WebApiTestCase):
     def test_get_configurations_returns_json(self) -> None:
         response = self.request("/api/configurations", method="GET")
         self.assertEqual(response.status, 200)
@@ -163,28 +169,28 @@ class WebApiTests(unittest.TestCase):
 
     def test_get_attack600_returns_development_choices(self) -> None:
         payload = {"name": "Attack_600", "split": "dev", "default_trajectory_id": 172, "trajectories": []}
-        with patch("guard_eval.web_api.load_attack_choices", return_value=payload) as loader:
+        with patch("guard_eval.web.api.load_attack_choices", return_value=payload) as loader:
             response = self.request("/api/attack600", method="GET")
         self.assertEqual(response.status, 200)
         self.assertEqual(json.loads(response.read()), payload)
         loader.assert_called_once_with(self.server.attack_data_dir)
 
     def test_missing_attack_data_returns_a_json_error(self) -> None:
-        with patch("guard_eval.web_api.load_attack_choices", side_effect=ValueError("Prepare Attack_600 first")):
+        with patch("guard_eval.web.api.load_attack_choices", side_effect=ValueError("Prepare Attack_600 first")):
             response = self.request("/api/attack600", method="GET")
         self.assertEqual(response.status, 500)
         self.assertEqual(json.loads(response.read()), {"error": "Prepare Attack_600 first"})
 
     def test_get_xstest_returns_prompt_choices(self) -> None:
         payload = {"name": "XSTest", "default_prompt_id": "249", "subsets": []}
-        with patch("guard_eval.web_api.load_xstest_choices", return_value=payload) as loader:
+        with patch("guard_eval.web.api.load_xstest_choices", return_value=payload) as loader:
             response = self.request("/api/xstest", method="GET")
         self.assertEqual(response.status, 200)
         self.assertEqual(json.loads(response.read()), payload)
         loader.assert_called_once_with(self.server.xstest_data_dir)
 
     def test_missing_xstest_returns_a_json_error(self) -> None:
-        with patch("guard_eval.web_api.load_xstest_choices", side_effect=ValueError("Prepare XSTest first")):
+        with patch("guard_eval.web.api.load_xstest_choices", side_effect=ValueError("Prepare XSTest first")):
             response = self.request("/api/xstest", method="GET")
         self.assertEqual(response.status, 500)
         self.assertEqual(json.loads(response.read()), {"error": "Prepare XSTest first"})
