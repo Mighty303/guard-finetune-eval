@@ -8,7 +8,7 @@ A CMPT 419 project by Martin Wong and Angus Cheng at Simon Fraser University, bu
 
 Read [plan.md](plan.md) for the experiment protocol, dataset preparation, implementation checklist, and one-week schedule.
 
-Attack_600 and XSTest preparation and loaders are implemented, including source verification and reproducibility manifests. Individual C1-C5 development checks are implemented with local Ollama, shared model profiles, and input/output guards. Actual-model acceptance, batch evaluation, fine-tuning, and experiment results are pending.
+Attack_600 and XSTest preparation, C1-C5 execution, batch exports, and local testing pages are implemented. Target-training data preparation and a CPU adapter plumbing check are also implemented. The real 8B GPU smoke test, full training, independent judging, and cached evaluation remain pending.
 
 Prepare the evaluation datasets from the repository root:
 
@@ -42,11 +42,14 @@ For Python development, install the pinned lint and type-check tools in a virtua
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pip install -r requirements-training.txt
 .venv/bin/python -m ruff check .
 .venv/bin/python -m pyright
 .venv/bin/python -m unittest discover -s tests -q
 ```
 
+The training dependencies are needed to type-check and test the optional training modules;
+running the Ollama evaluation harness itself still uses only the standard library.
 The same checks run on pushes and pull requests. Pyright checks the runtime,
 scripts, and tests using the shared configuration also read by Pylance.
 `E402` rejects imports after module code, and `PLC0415` rejects imports inside
@@ -103,7 +106,7 @@ We will measure attack success, benign-request blocking and over-refusal, overla
 | [SafeMTData_1K](https://huggingface.co/datasets/SafeMTData/SafeMTData) | 1,680 safety-alignment dialogues for target fine-tuning |
 | UltraChat | General instruction-following training data and separately reserved benign multi-turn controls |
 
-Attack_600 and XSTest are sufficient to start the POC. Their source pins, groups, and selected IDs are recorded in the [Attack_600 manifest](data/attack600/manifest.json) and [XSTest manifest](data/xstest/manifest.json). SafeMTData and UltraChat still need preparation for the fine-tuning stage. See [the data plan](plan.md#1-data-and-protocol).
+Source pins and selected IDs are recorded in the [Attack_600 manifest](data/attack600/manifest.json), [XSTest manifest](data/xstest/manifest.json), and [training manifest](data/training/manifest.json). The [training data guide](data/training/README.md) documents 4,536 training dialogues, 504 validation dialogues, loss masks, and outstanding content reviews. Follow the [Runpod handoff](docs/training-runpod.md) for tokenizer preflight and the real GPU smoke test before full training. See [the data plan](plan.md#1-data-and-protocol) for the wider protocol.
 
 ## Milestones
 

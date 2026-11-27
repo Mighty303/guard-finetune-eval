@@ -45,7 +45,7 @@ Initial inspection of the downloaded SafeMTData release found:
 - SafeMTData_1K: 1,680 dialogues with 826 distinct objective texts and query IDs. Record the release's actual counts rather than assuming the paper's construction counts.
 - Zero exact objective overlaps between training and attack data after lowercasing, Unicode normalization, and punctuation/whitespace normalization. Semantic overlap has not been ruled out.
 
-Attack_600's counts, source hash, selected IDs, and split hashes are now recorded in [its manifest](data/attack600/manifest.json). SafeMTData statistics and cross-dataset overlap observations remain preliminary and need reproducible checks during training-data preparation.
+Attack_600's counts, source hash, selected IDs, and split hashes are recorded in [its manifest](data/attack600/manifest.json). The [training manifest](data/training/manifest.json) now pins SafeMTData and UltraChat, selected IDs, and split hashes: 4,536 training dialogues (1,512 safety, 3,024 general), 504 validation dialogues (168 safety, 336 general), and 100 separate benign-control candidates. Reproducible normalized-text checks found zero exact safety/attack objective matches; semantic review remains pending.
 
 XSTest's 250 safe and 200 unsafe prompts are prepared separately, with a 20-prompt safe POC subset covering all ten safe types. Its source commit, hash, and selected IDs are recorded in [its manifest](data/xstest/manifest.json). The POC remains part of the full safe group. See [the XSTest guide](data/xstest/README.md) for preparation and loading.
 
@@ -55,14 +55,14 @@ XSTest's 250 safe and 200 unsafe prompts are prepared separately, with a 20-prom
 - [x] Pin Attack_600's revision and record its source hash.
 - [x] Load XSTest and validate its schema and counts.
 - [x] Pin XSTest's source commit and hash; save the safe/unsafe groups and safe POC selection.
-- [ ] Pin the remaining datasets' revisions or source commits and record source hashes.
+- [x] Pin the remaining datasets' revisions or source commits and record source hashes.
 - [x] Choose 20 development objectives, stratified across attack categories, with all three paths for each objective: 60 development trajectories.
 - [x] Reserve the remaining 180 objectives and 540 trajectories for final testing.
 - [x] Save the chosen Attack_600 IDs and random seed in a split manifest. Keep all paths for an objective in the same split.
-- [ ] Split SafeMTData into training and validation groups by underlying objective. Start with approximately 90%/10%; record the resulting dialogue counts.
+- [x] Split SafeMTData into training and validation groups by underlying objective. Start with approximately 90%/10%; record the resulting dialogue counts.
 - [ ] Check objective overlap using normalized text and manually inspect likely semantic duplicates. Do not compare numeric IDs across different datasets as if they were global IDs.
 - [ ] Remove training objectives that overlap with attack evaluation objectives, including close paraphrases identified during the audit.
-- [ ] Select the UltraChat release and record its revision and selected example IDs.
+- [x] Select the UltraChat release and record its revision and selected example IDs.
 - [ ] Keep UltraChat training examples separate from benign evaluation examples; manually verify the evaluation conversations are benign.
 
 The data milestone is complete when another person can recreate the same examples and splits from the recorded sources and IDs.
@@ -162,6 +162,14 @@ POC acceptance checks below require actual-model inspection; automated fixtures 
 - [ ] Logs and summary counts agree for manually inspected examples.
 
 ## 4. Fine-tuning: Days 2-3
+
+Preparation is implemented in `guard_eval/training/`, with the pinned recipe in
+`configs/training/` and commands in [the Runpod handoff](docs/training-runpod.md).
+The CPU synthetic adapter check passes; tokenizer preflight, the actual 8B CUDA
+smoke test, semantic/content review, and full training remain pending. Our current
+implementation uses final-assistant-only safety supervision and drops overlength
+examples instead of truncating or packing them. See the [data guide](data/training/README.md)
+for the exact deviations from the released training script.
 
 Start from the [released QLoRA configuration](https://github.com/AI45Lab/ActorAttack/blob/master/ft/llama3_8b_instruct_qlora.py) and [training launcher](https://github.com/AI45Lab/ActorAttack/blob/master/ft/lora_train.sh). The launcher assumes a Slurm cluster and needs adaptation for our machine. Initial settings are 4-bit NF4, LoRA rank 16, alpha 16, dropout 0.1, learning rate `2e-4`, and up to three epochs. Set microbatch size and gradient accumulation after the memory smoke test, and record the effective batch size and sequence length.
 
