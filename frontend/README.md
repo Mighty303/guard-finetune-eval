@@ -80,6 +80,20 @@ Use the frozen inference checkout on the Pod for qualification and collection;
 the dashboard checkout has additional Python files and therefore a different
 source fingerprint.
 
+The full-experiment panel shows a larger progress bar, elapsed collection time,
+time remaining, and an estimated finish in the browser's local time zone. The
+start comes from saved baseline reports, so model setup is excluded. Live ETA
+needs 20 saved reports and five minutes of elapsed time; it is hidden while the
+Pod is stopped or the last update is stale. Report collection and judging are
+separate steps.
+
+An optional, ignored `frontend/public/runpod-timing.json` supplies verified run
+metadata to an already-running older monitor without restarting it. It must
+match the Pod, results directory, total report count, and observed progress.
+It can include a measured pilot duration for the warm-up estimate and ordered
+dataset segments (`reports`, `pilot_seconds_per_report`) to weight the remaining
+work. These estimates change with the workload and background validation.
+
 Prepared datasets are ignored by Git and are local to a checkout. A linked
 worktree needs the verified `data/attack600/splits/` and `data/xstest/splits/`
 files as well as its tracked manifests. Reuse prepared files from another

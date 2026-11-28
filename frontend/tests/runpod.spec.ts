@@ -22,7 +22,13 @@ function running(): RunpodSnapshot {
 }
 
 test('shows qualification phases, GPU memory, account credit, and a separate full-baseline count', async ({ page }, testInfo) => {
-  await page.route('**/api/runpod', (route) => route.fulfill({ json: running() }));
+  const current = running();
+  current.updated_at = '2026-11-28T01:10:00Z';
+  current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
+  current.qualification!.collected_baseline_reports = 420;
+  await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
+  await page.clock.pauseAt(new Date(current.updated_at));
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
   await page.goto('/#runpod');
   await expect(page.getByRole('heading', { name: 'Runpod experiments' })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '19');
@@ -30,14 +36,93 @@ test('shows qualification phases, GPU memory, account credit, and a separate ful
   await expect(page.getByText('$49.53')).toBeVisible();
   await expect(page.getByText('$1.09/hour')).toBeVisible();
   await expect(page.getByText('41.0 / 45.0 GiB')).toBeVisible();
-  await expect(page.getByText('0 / 5250')).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('value', '0');
+  await expect(page.getByText('420 / 5250')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('value', '420');
   await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('max', '5250');
+  expect(await page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true }).evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36);
+  await expect(page.getByText('10m 00s', { exact: true })).toBeVisible();
+  await expect(page.getByText('~1h 55m', { exact: true })).toBeVisible();
   await expect(page.getByText('Pending comparison')).toBeVisible();
   await expect(page.getByText('Mac completion notifications are enabled.', { exact: false })).toBeVisible();
   await page.getByText('Connection settings', { exact: true }).click();
   await expect(page.getByLabel('Runpod API key', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('runpod-desktop.png'), fullPage: true });
+});
+
+test('elapsed time ticks and the finish estimate changes with measured progress', async ({ page }) => {
+  const current = running();
+  current.updated_at = '2026-11-28T01:10:00Z';
+  current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
+  current.qualification!.collected_baseline_reports = 420;
+  await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
+  await page.clock.pauseAt(new Date(current.updated_at));
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('10m 00s', { exact: true })).toBeVisible();
+  await page.clock.runFor(1100);
+  await expect(page.getByText('10m 01s', { exact: true })).toBeVisible();
+  current.updated_at = '2026-11-28T01:10:05Z';
+  current.qualification!.collected_baseline_reports = 840;
+  await page.clock.runFor(4100);
+  await expect(page.getByText('840 / 5250')).toBeVisible();
+  await expect(page.getByText('Live average: 4998 reports/hour.', { exact: false })).toBeVisible();
+  await expect(page.getByText('~1h 55m', { exact: true })).toHaveCount(0);
+  current.pod!.status = 'EXITED';
+  await page.clock.runFor(5100);
+  await expect(page.getByText('Paused', { exact: true })).toHaveCount(2);
+});
+
+test('older live monitors can use matching saved run metadata without another key entry', async ({ page }) => {
+  const current = running();
+  current.updated_at = '2026-11-28T01:10:00Z';
+  current.qualification!.collected_baseline_reports = 8;
+  await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
+  await page.clock.pauseAt(new Date(current.updated_at));
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.route('**/runpod-timing.json', (route) => route.fulfill({ json: {
+    pod_id: 'fixture-pod', results_dir: '/workspace/results/pilot', started_at: '2026-11-28T01:00:00Z',
+    total_reports: 5250, observed_reports: 3, pilot_duration_seconds: 64800,
+  } }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('10m 00s', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pilot-based estimate while the live rate warms up.', { exact: true })).toBeVisible();
+  await expect(page.getByText('~17h 50m', { exact: true })).toBeVisible();
+});
+
+test('stale status hides the finish prediction and freezes elapsed time', async ({ page }) => {
+  const current = running();
+  current.updated_at = '2026-11-28T01:10:00Z';
+  current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
+  current.qualification!.collected_baseline_reports = 420;
+  await page.clock.install({ time: new Date('2026-11-28T01:10:59Z') });
+  await page.clock.pauseAt(new Date('2026-11-28T01:11:00Z'));
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('10m 00s', { exact: true })).toBeVisible();
+  await expect(page.getByText('Waiting for a fresh update before estimating finish.')).toBeVisible();
+  await expect(page.getByText('~1h 55m', { exact: true })).toHaveCount(0);
+});
+
+test('timing metadata must match the Pod and can weight remaining datasets', async ({ page }) => {
+  const current = running();
+  current.updated_at = '2026-11-28T01:10:00Z';
+  current.qualification!.collected_baseline_reports = 420;
+  const metadata = {
+    pod_id: 'different-pod', results_dir: '/workspace/results/pilot', started_at: '2026-11-28T01:00:00Z',
+    total_reports: 5250, observed_reports: 3,
+    segments: [{ reports: 3000, pilot_seconds_per_report: 20 }, { reports: 2250, pilot_seconds_per_report: 3 }],
+  };
+  await page.clock.install({ time: new Date('2026-11-28T01:09:59Z') });
+  await page.clock.pauseAt(new Date(current.updated_at));
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.route('**/runpod-timing.json', (route) => route.fulfill({ json: metadata }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('Waiting for start', { exact: true })).toBeVisible();
+  metadata.pod_id = 'fixture-pod';
+  await page.reload();
+  await expect(page.getByText('10m 00s', { exact: true })).toBeVisible();
+  await expect(page.getByText('~1h 10m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Estimate accounts for the Attack_600/XSTest mix;', { exact: false })).toBeVisible();
 });
 
 test('polls progress, keeps the last successful view during errors, and recovers', async ({ page }) => {
@@ -164,7 +249,13 @@ test('browser notification fires once when the observed qualification finishes',
 
 test('Runpod progress fits a mobile viewport', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/api/runpod', (route) => route.fulfill({ json: running() }));
+  const current = running();
+  current.updated_at = '2026-11-28T01:10:00Z';
+  current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
+  current.qualification!.collected_baseline_reports = 420;
+  await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
+  await page.clock.pauseAt(new Date(current.updated_at));
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
   await page.goto('/#runpod');
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toBeVisible();

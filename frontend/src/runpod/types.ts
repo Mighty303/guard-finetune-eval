@@ -25,6 +25,8 @@ export interface RunpodSnapshot {
     log_tail: string | null;
     expected_baseline_cases: number;
     collected_baseline_reports: number;
+    baseline_started_at?: string | null;
+    baseline_finished_at?: string | null;
   } | null;
   desktop_notifications: boolean;
   notification_error: string | null;

@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { request } from '../api';
 import type { RunpodSnapshot } from '../runpod/types';
+import { duration, runTiming, type RunpodTimingRecord } from '../runpod/timing';
 
 export default function RunpodPage() {
   const [snapshot, setSnapshot] = useState<RunpodSnapshot | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [timingRecord, setTimingRecord] = useState<RunpodTimingRecord | null>(null);
+  const stopped = useRef<{ id: string; at: number | null }>({ id: '', at: null });
   const [error, setError] = useState<string | null>(null);
   const [browserNotifications, setBrowserNotifications] = useState(localStorage.getItem('runpod-notifications') === 'enabled');
   const [notificationError, setNotificationError] = useState<string | null>(null);
@@ -15,6 +19,22 @@ export default function RunpodPage() {
   const notificationEnabled = useRef(browserNotifications);
   const previousJob = useRef<{ id: string; status: string } | null>(null);
   notificationEnabled.current = browserNotifications;
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (!snapshot?.target.pod_id) return;
+    let mounted = true;
+    // Compatibility metadata for an already-running monitor, without restarting
+    // it or requiring another key entry. New probes provide the start directly.
+    void request<RunpodTimingRecord>('/runpod-timing.json').then((record) => {
+      if (mounted) setTimingRecord(record);
+    }).catch(() => { if (mounted) setTimingRecord(null); });
+    return () => { mounted = false; };
+  }, [snapshot?.target.pod_id, snapshot?.target.results_dir]);
 
   useEffect(() => {
     if (!initializedTarget.current && snapshot?.target) {
@@ -60,9 +80,14 @@ export default function RunpodPage() {
   const gpu = snapshot?.gpu;
   const baselineTotal = job?.expected_baseline_cases ?? 0;
   const baselineSaved = job?.collected_baseline_reports ?? 0;
-  const baselinePercent = baselineTotal > 0 ? Math.min(100, Math.floor(baselineSaved / baselineTotal * 100)) : 0;
+  const baselinePercent = baselineTotal > 0 ? Math.min(100, Math.round(baselineSaved / baselineTotal * 1000) / 10) : 0;
   const running = pod?.status === 'RUNNING';
   const failure = error ?? snapshot?.error;
+  const timingId = `${pod?.id}:${job?.baseline_started_at ?? timingRecord?.started_at ?? ''}`;
+  if (stopped.current.id !== timingId) stopped.current = { id: timingId, at: null };
+  if (running && baselineSaved < baselineTotal) stopped.current.at = null;
+  else if (stopped.current.at === null && snapshot?.updated_at) stopped.current.at = Date.parse(snapshot.updated_at);
+  const timing = runTiming(error && snapshot ? { ...snapshot, error } : snapshot, timingRecord, now, stopped.current.at);
 
   async function connect() {
     setConnecting(true); setConnectError(null);
@@ -146,13 +171,27 @@ export default function RunpodPage() {
         </div>
         <p className="hint">Attack_600 and XSTest across all five configurations.</p>
         {job && baselineTotal > 0 ? <>
-          <div className="runpod-phases">
-            <div>
-              <div className="runpod-phase-label"><label htmlFor="runpod-baseline">Full experiment reports saved</label>
-                <span>{baselineSaved} / {baselineTotal}</span></div>
-              <progress id="runpod-baseline" value={baselineSaved} max={baselineTotal} />
+          <div className="runpod-baseline-progress">
+            <div className="runpod-progress-overview">
+              <strong className="runpod-progress-percent">{Math.min(100, baselineSaved / baselineTotal * 100).toFixed(1)}%</strong>
+              <span className="runpod-progress-count">{baselineSaved} / {baselineTotal}</span>
             </div>
+            <label htmlFor="runpod-baseline">Full experiment reports saved</label>
+            <progress id="runpod-baseline" value={baselineSaved} max={baselineTotal} />
           </div>
+          <dl className="runpod-timing">
+            <div><dt>{timing?.active ? 'Running for' : 'Run time'}</dt><dd>{timing ? duration(timing.elapsedSeconds) : 'Waiting for start'}</dd></div>
+            <div><dt>Time remaining</dt><dd>{timing?.complete ? 'All reports saved' : timing?.remainingSeconds != null
+              ? `~${duration(timing.remainingSeconds, false)}` : timing && !timing.active ? 'Paused' : 'Warming up'}</dd></div>
+            <div><dt>Estimated finish</dt><dd>{timing?.finishAt != null
+              ? new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(timing.finishAt)
+              : timing?.complete ? 'Collection finished' : timing && !timing.active ? 'Paused' : 'Warming up'}</dd></div>
+          </dl>
+          <p className="hint">{timing?.estimate === 'pilot'
+            ? 'Pilot-based estimate while the live rate warms up.'
+            : timing?.estimate === 'live' ? `Live average: ${Math.round(timing.reportsPerHour ?? 0)} reports/hour. ${timing.weighted ? 'Estimate accounts for the Attack_600/XSTest mix; background validation affects the early rate.' : 'Estimate changes with dataset mix and background validation.'}`
+              : timing && !timing.fresh && timing.active ? 'Waiting for a fresh update before estimating finish.'
+                : 'Live estimates need at least 20 saved reports and five minutes of run time.'}</p>
           {baselineSaved === 0 && <p className="notice">No full experiment reports have been saved yet.
             {job.status === 'passed' && ' Qualification passed; the full run is the next step.'}</p>}
           <p className="hint">The bar counts saved case reports. Error review and judging are separate steps.</p>

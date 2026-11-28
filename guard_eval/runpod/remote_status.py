@@ -65,13 +65,26 @@ def inspect_job(root: Path) -> dict:
     status = ("passed" if result.get("sample_parity_passed") is True and not result.get("different_cases") else "failed") if result else (
         "running" if running else "failed" if pid is not None or directory.exists() else "not_started")
     baseline = root.parent / "gpu-baseline" / "cases"
+    baseline_reports = sorted(baseline.glob("*-attempt*.json"))
+    starts = []
+    for path in baseline_reports[:16]:
+        try:
+            started = json.loads(path.read_text()).get("started_at")
+            if isinstance(started, str):
+                datetime.fromisoformat(started)
+                starts.append(started)
+        except (OSError, ValueError):
+            pass
+    summary = baseline.parent / "collection-summary.json"
     return {"id": f"{root.name}:{pid}", "status": status, "phases": phases,
             "comparison_complete": result is not None,
             "errors": sum(item["status"] in ("error", "interrupted") for item in events),
             "differing_cases": result.get("different_cases", []) if result else [],
             "log_tail": log[-3000:] if status == "failed" else None,
             "expected_baseline_cases": plan.get("full_cases", 0),
-            "collected_baseline_reports": len({p.name.split("-", 1)[0] for p in baseline.glob("*-attempt*.json")})}
+            "collected_baseline_reports": len({p.name.split("-", 1)[0] for p in baseline_reports}),
+            "baseline_started_at": min(starts) if starts else None,
+            "baseline_finished_at": datetime.fromtimestamp(summary.stat().st_mtime, timezone.utc).isoformat() if summary.exists() else None}
 
 
 def main() -> None:

@@ -126,6 +126,21 @@ class MonitorTests(unittest.TestCase):
 
 
 class RemoteStatusTests(unittest.TestCase):
+    def test_baseline_start_comes_from_reports_and_finish_from_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "pilot"
+            root.mkdir()
+            baseline = Path(directory) / "gpu-baseline"
+            cases = baseline / "cases"
+            cases.mkdir(parents=True)
+            (cases / "00001-attempt01.json").write_text(json.dumps({"started_at": "2026-11-28T02:26:20+00:00"}))
+            (cases / "00002-attempt01.json").write_text(json.dumps({"started_at": "2026-11-28T02:26:21+00:00"}))
+            result = inspect_job(root)
+            self.assertEqual(result["baseline_started_at"], "2026-11-28T02:26:20+00:00")
+            self.assertIsNone(result["baseline_finished_at"])
+            (baseline / "collection-summary.json").write_text("{}")
+            self.assertIsNotNone(inspect_job(root)["baseline_finished_at"])
+
     def test_partial_reports_are_not_a_pass_and_errors_are_not_successes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
