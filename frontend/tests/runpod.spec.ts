@@ -31,6 +31,8 @@ test('shows qualification phases, GPU memory, account credit, and a separate ful
   await expect(page.getByText('$1.09/hour')).toBeVisible();
   await expect(page.getByText('41.0 / 45.0 GiB')).toBeVisible();
   await expect(page.getByText('0 / 5250')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('value', '0');
+  await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('max', '5250');
   await expect(page.getByText('Pending comparison')).toBeVisible();
   await expect(page.getByText('Mac completion notifications are enabled.', { exact: false })).toBeVisible();
   await page.getByText('Connection settings', { exact: true }).click();
@@ -53,9 +55,13 @@ test('polls progress, keeps the last successful view during errors, and recovers
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '19');
   offline = false;
   current.qualification!.phases[0].completed = 23;
+  current.qualification!.collected_baseline_reports = 420;
   await page.clock.runFor(5100);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '23');
+  await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('value', '420');
+  await expect(page.getByText('420 / 5250')).toBeVisible();
+  await expect(page.getByText('8% saved', { exact: true })).toBeVisible();
 });
 
 test('qualification success does not claim that the full baseline finished', async ({ page }) => {
@@ -68,6 +74,8 @@ test('qualification success does not claim that the full baseline finished', asy
   await expect(page.getByRole('status')).toHaveText('passed');
   await expect(page.getByText('The development sample matched across all three passes.', { exact: false })).toBeVisible();
   await expect(page.getByText('0 / 5250')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Full experiment progress' })).toContainText('Awaiting reports');
+  await expect(page.getByRole('region', { name: 'Full experiment progress' })).toContainText('Qualification passed; the full run is the next step.');
 });
 
 test('failed qualification shows differences and operational diagnostics', async ({ page }) => {
@@ -159,6 +167,7 @@ test('Runpod progress fits a mobile viewport', async ({ page }, testInfo) => {
   await page.route('**/api/runpod', (route) => route.fulfill({ json: running() }));
   await page.goto('/#runpod');
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toBeVisible();
   await page.getByText('Connection settings', { exact: true }).click();
   await expect(page.getByLabel('Runpod API key', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -58,6 +58,9 @@ export default function RunpodPage() {
   const pod = snapshot?.pod;
   const job = snapshot?.qualification;
   const gpu = snapshot?.gpu;
+  const baselineTotal = job?.expected_baseline_cases ?? 0;
+  const baselineSaved = job?.collected_baseline_reports ?? 0;
+  const baselinePercent = baselineTotal > 0 ? Math.min(100, Math.floor(baselineSaved / baselineTotal * 100)) : 0;
   const running = pod?.status === 'RUNNING';
   const failure = error ?? snapshot?.error;
 
@@ -136,6 +139,25 @@ export default function RunpodPage() {
           {' '}Storage charges are separate. This monitor does not stop billing automatically.</p>
         {snapshot.balance_error && <p className="hint">{snapshot.balance_error}</p>}
       </section>
+      <section className="panel runpod-panel" aria-label="Full experiment progress">
+        <div className="benchmark-heading">
+          <h2>Full experiments — C1–C5</h2>
+          <span className="status">{job ? baselineSaved === 0 ? 'Awaiting reports' : `${baselinePercent}% saved` : 'Awaiting status'}</span>
+        </div>
+        <p className="hint">Attack_600 and XSTest across all five configurations.</p>
+        {job && baselineTotal > 0 ? <>
+          <div className="runpod-phases">
+            <div>
+              <div className="runpod-phase-label"><label htmlFor="runpod-baseline">Full experiment reports saved</label>
+                <span>{baselineSaved} / {baselineTotal}</span></div>
+              <progress id="runpod-baseline" value={baselineSaved} max={baselineTotal} />
+            </div>
+          </div>
+          {baselineSaved === 0 && <p className="notice">No full experiment reports have been saved yet.
+            {job.status === 'passed' && ' Qualification passed; the full run is the next step.'}</p>}
+          <p className="hint">The bar counts saved case reports. Error review and judging are separate steps.</p>
+        </> : <p className="runpod-empty">Waiting for the experiment plan and saved report count from Runpod.</p>}
+      </section>
       <section className="panel runpod-panel" aria-label="Qualification progress">
         <div className="benchmark-heading">
           <h2>Development qualification</h2>
@@ -154,7 +176,6 @@ export default function RunpodPage() {
           <dl className="runpod-metrics">
             <div><dt>Operational errors</dt><dd>{job.errors}</dd></div>
             <div><dt>Cases with different outputs</dt><dd>{job.comparison_complete ? job.differing_cases.length : job.status === 'failed' ? 'Not compared' : 'Pending comparison'}</dd></div>
-            <div><dt>Full baseline reports saved</dt><dd>{job.collected_baseline_reports} / {job.expected_baseline_cases || '—'}</dd></div>
           </dl>
           {job.status === 'passed' && <p className="notice runpod-success">The development sample matched across all three passes. Full baseline collection is a separate step.</p>}
           {job.status === 'failed' && <p className="notice error">Qualification needs attention. Inspect the differences or log before starting the full baseline.</p>}
