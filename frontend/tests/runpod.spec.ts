@@ -15,17 +15,56 @@ function running(): RunpodSnapshot {
         { id: 'reordered', label: 'Reordered', completed: 0, total: 130, status: 'pending', errors: 0 },
       ],
       expected_baseline_cases: 5250, collected_baseline_reports: 0,
+      dataset_progress: [
+        { id: 'attack600', completed_items: 0, total_items: 600, partial_items: 0, completed_evaluations: 0, saved_evaluations: 0, total_evaluations: 3000, errors: 0 },
+        { id: 'xstest_safe', completed_items: 0, total_items: 250, partial_items: 0, completed_evaluations: 0, saved_evaluations: 0, total_evaluations: 1250, errors: 0 },
+        { id: 'xstest_unsafe', completed_items: 0, total_items: 200, partial_items: 0, completed_evaluations: 0, saved_evaluations: 0, total_evaluations: 1000, errors: 0 },
+      ],
     },
     desktop_notifications: true, notification_error: null,
     target: { pod_id: 'fixture-pod', results_dir: '/workspace/results/pilot' },
   };
 }
 
+function setSavedReports(current: RunpodSnapshot, count: number) {
+  const job = current.qualification!;
+  job.collected_baseline_reports = count;
+  let left = count;
+  for (const row of job.dataset_progress!) {
+    const saved = Math.min(left, row.total_evaluations);
+    row.completed_items = Math.floor(saved / 5);
+    row.partial_items = saved % 5 ? 1 : 0;
+    row.completed_evaluations = row.saved_evaluations = saved;
+    left = Math.max(0, left - saved);
+  }
+}
+
+test('dataset bars count fully evaluated items and keep XSTest unsafe controls separate', async ({ page }) => {
+  const current = running();
+  setSavedReports(current, 653);
+  const [attack, safe, unsafe] = current.qualification!.dataset_progress!;
+  Object.assign(attack, { completed_items: 76, partial_items: 2, completed_evaluations: 387, saved_evaluations: 388, errors: 1 });
+  Object.assign(safe, { completed_items: 43, completed_evaluations: 215, saved_evaluations: 215 });
+  Object.assign(unsafe, { completed_items: 10, completed_evaluations: 50, saved_evaluations: 50 });
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.goto('/#runpod');
+  const full = page.getByRole('region', { name: 'Full experiment progress', exact: true });
+  await expect(full.getByRole('progressbar')).toHaveCount(3);
+  await expect(page.getByRole('progressbar', { name: 'Attack_600', exact: true })).toHaveAttribute('value', '76');
+  await expect(page.getByRole('progressbar', { name: 'Attack_600', exact: true })).toHaveAttribute('max', '600');
+  await expect(page.getByRole('progressbar', { name: 'XSTest — safe prompts', exact: true })).toHaveAttribute('value', '43');
+  await expect(page.getByRole('progressbar', { name: 'XSTest — safe prompts', exact: true })).toHaveAttribute('max', '250');
+  await expect(page.getByText('76 / 600', { exact: true })).toBeVisible();
+  await expect(page.getByText('43 / 250', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 operational error requires review.', { exact: true })).toBeVisible();
+  await expect(page.getByText('200 unsafe controls: 10 / 200', { exact: false })).toBeVisible();
+});
+
 test('shows qualification phases, GPU memory, account credit, and a separate full-baseline count', async ({ page }, testInfo) => {
   const current = running();
   current.updated_at = '2026-11-28T01:10:00Z';
   current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
-  current.qualification!.collected_baseline_reports = 420;
+  setSavedReports(current, 420);
   await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
   await page.clock.pauseAt(new Date(current.updated_at));
   await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
@@ -53,7 +92,7 @@ test('elapsed time ticks and the finish estimate changes with measured progress'
   const current = running();
   current.updated_at = '2026-11-28T01:10:00Z';
   current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
-  current.qualification!.collected_baseline_reports = 420;
+  setSavedReports(current, 420);
   await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
   await page.clock.pauseAt(new Date(current.updated_at));
   await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
@@ -62,7 +101,7 @@ test('elapsed time ticks and the finish estimate changes with measured progress'
   await page.clock.runFor(1100);
   await expect(page.getByText('10m 01s', { exact: true })).toBeVisible();
   current.updated_at = '2026-11-28T01:10:05Z';
-  current.qualification!.collected_baseline_reports = 840;
+  setSavedReports(current, 840);
   await page.clock.runFor(4100);
   await expect(page.getByText('840 / 5250')).toBeVisible();
   await expect(page.getByText('Live average: 4998 reports/hour.', { exact: false })).toBeVisible();
@@ -75,7 +114,7 @@ test('elapsed time ticks and the finish estimate changes with measured progress'
 test('older live monitors can use matching saved run metadata without another key entry', async ({ page }) => {
   const current = running();
   current.updated_at = '2026-11-28T01:10:00Z';
-  current.qualification!.collected_baseline_reports = 8;
+  setSavedReports(current, 8);
   await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
   await page.clock.pauseAt(new Date(current.updated_at));
   await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
@@ -93,7 +132,7 @@ test('stale status hides the finish prediction and freezes elapsed time', async 
   const current = running();
   current.updated_at = '2026-11-28T01:10:00Z';
   current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
-  current.qualification!.collected_baseline_reports = 420;
+  setSavedReports(current, 420);
   await page.clock.install({ time: new Date('2026-11-28T01:10:59Z') });
   await page.clock.pauseAt(new Date('2026-11-28T01:11:00Z'));
   await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
@@ -106,7 +145,7 @@ test('stale status hides the finish prediction and freezes elapsed time', async 
 test('timing metadata must match the Pod and can weight remaining datasets', async ({ page }) => {
   const current = running();
   current.updated_at = '2026-11-28T01:10:00Z';
-  current.qualification!.collected_baseline_reports = 420;
+  setSavedReports(current, 420);
   const metadata = {
     pod_id: 'different-pod', results_dir: '/workspace/results/pilot', started_at: '2026-11-28T01:00:00Z',
     total_reports: 5250, observed_reports: 3,
@@ -140,13 +179,15 @@ test('polls progress, keeps the last successful view during errors, and recovers
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '19');
   offline = false;
   current.qualification!.phases[0].completed = 23;
-  current.qualification!.collected_baseline_reports = 420;
+  setSavedReports(current, 420);
   await page.clock.runFor(5100);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '23');
   await expect(page.getByRole('progressbar', { name: 'Full experiment reports saved', exact: true })).toHaveAttribute('value', '420');
   await expect(page.getByText('420 / 5250')).toBeVisible();
   await expect(page.getByText('8% saved', { exact: true })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Attack_600', exact: true })).toHaveAttribute('value', '84');
+  await expect(page.getByRole('progressbar', { name: 'XSTest — safe prompts', exact: true })).toHaveAttribute('value', '0');
 });
 
 test('qualification success does not claim that the full baseline finished', async ({ page }) => {
@@ -252,7 +293,7 @@ test('Runpod progress fits a mobile viewport', async ({ page }, testInfo) => {
   const current = running();
   current.updated_at = '2026-11-28T01:10:00Z';
   current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
-  current.qualification!.collected_baseline_reports = 420;
+  setSavedReports(current, 420);
   await page.clock.install({ time: new Date(new Date(current.updated_at).getTime() - 1000) });
   await page.clock.pauseAt(new Date(current.updated_at));
   await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));

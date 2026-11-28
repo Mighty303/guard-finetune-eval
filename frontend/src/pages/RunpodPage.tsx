@@ -88,6 +88,9 @@ export default function RunpodPage() {
   if (running && baselineSaved < baselineTotal) stopped.current.at = null;
   else if (stopped.current.at === null && snapshot?.updated_at) stopped.current.at = Date.parse(snapshot.updated_at);
   const timing = runTiming(error && snapshot ? { ...snapshot, error } : snapshot, timingRecord, now, stopped.current.at);
+  const unsafeProgress = job?.dataset_progress?.find((item) => item.id === 'xstest_unsafe');
+  const datasetProgressStale = running && job?.dataset_progress_updated_at
+    && now - Date.parse(job.dataset_progress_updated_at) > 45000;
 
   async function connect() {
     setConnecting(true); setConnectError(null);
@@ -195,6 +198,26 @@ export default function RunpodPage() {
           {baselineSaved === 0 && <p className="notice">No full experiment reports have been saved yet.
             {job.status === 'passed' && ' Qualification passed; the full run is the next step.'}</p>}
           <p className="hint">The bar counts saved case reports. Error review and judging are separate steps.</p>
+          <div className="runpod-dataset-progress">
+            {([{ id: 'attack600', label: 'Attack_600', total: 600 }, { id: 'xstest_safe', label: 'XSTest — safe prompts', total: 250 }] as const).map((dataset) => {
+              const progress = job.dataset_progress?.find((item) => item.id === dataset.id);
+              return <section key={dataset.id} aria-label={`${dataset.label} progress`} className="runpod-dataset-card">
+                <div className="runpod-phase-label">
+                  <label htmlFor={`runpod-dataset-${dataset.id}`}>{dataset.label}</label>
+                  <strong>{progress ? `${progress.completed_items} / ${progress.total_items}` : `— / ${dataset.total}`}</strong>
+                </div>
+                {progress ? <>
+                  <progress id={`runpod-dataset-${dataset.id}`} value={progress.completed_items} max={progress.total_items} />
+                  <p className="hint">{progress.completed_evaluations} / {progress.total_evaluations} C1–C5 evaluations finished
+                    {progress.partial_items > 0 && ` · ${progress.partial_items} item${progress.partial_items === 1 ? '' : 's'} partially evaluated`}.</p>
+                  {progress.errors > 0 && <p className="notice error">{progress.errors} operational error{progress.errors === 1 ? ' requires' : 's require'} review.</p>}
+                </> : <p className="hint">Waiting for dataset progress from the monitor.</p>}
+              </section>;
+            })}
+          </div>
+          {datasetProgressStale && <p className="notice">Dataset counts are from the last saved update; the dataset progress feed is stale.</p>}
+          <p className="hint">An item advances the bar after all five C1–C5 evaluations finish. Guard blocks count as finished evaluations; operational errors do not.</p>
+          <p className="hint">XSTest also includes 200 unsafe controls{unsafeProgress ? `: ${unsafeProgress.completed_items} / ${unsafeProgress.total_items} finished across C1–C5` : ', tracked separately from the 250 safe prompts'}.</p>
         </> : <p className="runpod-empty">Waiting for the experiment plan and saved report count from Runpod.</p>}
       </section>
       <section className="panel runpod-panel" aria-label="Qualification progress">

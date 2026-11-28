@@ -76,6 +76,16 @@ def inspect_job(root: Path) -> dict:
         except (OSError, ValueError):
             pass
     summary = baseline.parent / "collection-summary.json"
+    progress_path = baseline.parent / "progress-summary.json"
+    progress = {}
+    if progress_path.exists():
+        try:
+            candidate = json.loads(progress_path.read_text())
+            if (isinstance(candidate, dict) and isinstance(candidate.get("datasets"), list)
+                    and candidate.get("case_plan_sha256") == plan.get("case_plan_sha256")):
+                progress = candidate
+        except (OSError, ValueError):
+            pass
     return {"id": f"{root.name}:{pid}", "status": status, "phases": phases,
             "comparison_complete": result is not None,
             "errors": sum(item["status"] in ("error", "interrupted") for item in events),
@@ -84,6 +94,8 @@ def inspect_job(root: Path) -> dict:
             "expected_baseline_cases": plan.get("full_cases", 0),
             "collected_baseline_reports": len({p.name.split("-", 1)[0] for p in baseline_reports}),
             "baseline_started_at": min(starts) if starts else None,
+            "dataset_progress": progress.get("datasets"),
+            "dataset_progress_updated_at": progress.get("updated_at"),
             "baseline_finished_at": datetime.fromtimestamp(summary.stat().st_mtime, timezone.utc).isoformat() if summary.exists() else None}
 
 

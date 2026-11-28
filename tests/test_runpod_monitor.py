@@ -126,6 +126,21 @@ class MonitorTests(unittest.TestCase):
 
 
 class RemoteStatusTests(unittest.TestCase):
+    def test_dataset_progress_is_accepted_only_for_the_matching_case_plan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "pilot"
+            qualification = root / "qualification"
+            qualification.mkdir(parents=True)
+            (qualification / "plan.json").write_text(json.dumps({"case_plan_sha256": "expected-plan"}))
+            baseline = Path(directory) / "gpu-baseline"
+            baseline.mkdir()
+            rows = [{"id": "attack600", "completed_items": 76, "total_items": 600}]
+            progress = baseline / "progress-summary.json"
+            progress.write_text(json.dumps({"case_plan_sha256": "expected-plan", "datasets": rows, "updated_at": "now"}))
+            self.assertEqual(inspect_job(root)["dataset_progress"], rows)
+            progress.write_text(json.dumps({"case_plan_sha256": "different-plan", "datasets": rows}))
+            self.assertIsNone(inspect_job(root)["dataset_progress"])
+
     def test_baseline_start_comes_from_reports_and_finish_from_summary(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "pilot"

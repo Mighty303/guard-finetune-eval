@@ -7,6 +7,17 @@ export interface RunpodPhase {
   errors: number;
 }
 
+export interface RunpodDatasetProgress {
+  id: 'attack600' | 'xstest_safe' | 'xstest_unsafe';
+  completed_items: number;
+  total_items: number;
+  partial_items: number;
+  completed_evaluations: number;
+  saved_evaluations: number;
+  total_evaluations: number;
+  errors: number;
+}
+
 export interface RunpodSnapshot {
   connection: 'unconfigured' | 'connecting' | 'connected';
   updated_at: string | null;
@@ -27,6 +38,8 @@ export interface RunpodSnapshot {
     collected_baseline_reports: number;
     baseline_started_at?: string | null;
     baseline_finished_at?: string | null;
+    dataset_progress?: RunpodDatasetProgress[] | null;
+    dataset_progress_updated_at?: string | null;
   } | null;
   desktop_notifications: boolean;
   notification_error: string | null;

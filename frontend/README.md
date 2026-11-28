@@ -94,6 +94,27 @@ It can include a measured pilot duration for the warm-up estimate and ordered
 dataset segments (`reports`, `pilot_seconds_per_report`) to weight the remaining
 work. These estimates change with the workload and background validation.
 
+Two dataset bars count fully evaluated items: Attack_600 out of 600 trajectories
+and XSTest's safe set out of 250 prompts. An item counts only after all five
+C1–C5 configurations finish, including valid guard blocks. Partial items and
+operational errors remain separate. The 200 unsafe XSTest controls have a text
+counter so they do not inflate the safe-set bar.
+
+Start the lightweight progress publisher alongside the collector, outside the
+frozen inference source directory:
+
+```bash
+python3 /workspace/publish_gpu_progress.py \
+  --source /opt/guard-finetune-eval \
+  --baseline /workspace/results/gpu-baseline \
+  --log /workspace/results/YOUR_RUN/baseline.log
+```
+
+Copy `scripts/publish_gpu_progress.py` there first. It verifies the running case
+plan, follows saved-case events, and writes an atomic `progress-summary.json`
+every 15 seconds. The monitor reads that small summary; it does not repeatedly
+read every conversation or infer dataset completion by dividing the total count.
+
 Prepared datasets are ignored by Git and are local to a checkout. A linked
 worktree needs the verified `data/attack600/splits/` and `data/xstest/splits/`
 files as well as its tracked manifests. Reuse prepared files from another
