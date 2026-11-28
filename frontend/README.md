@@ -31,6 +31,67 @@ Guard decisions do not establish attack success or target refusal. CSV rows have
 
 Keep Ollama and the Python server running for the duration of a batch. The server uses a background worker; stopping the server interrupts its current work. Finished reports and CSV rows remain on disk, but restarting the server does not resume a batch or load older jobs into the page. The download button serves the latest run; older runs remain in their results directories.
 
+## Runpod monitor
+
+The **Runpod** page follows an existing GPU qualification. It does not launch a
+benchmark or change the running Pod. Qualification progress and the number of
+saved full-baseline reports are displayed separately. A completed conversation
+does not establish attack success, and a passing qualification sample does not
+establish that the full datasets have run.
+
+Build the frontend, then start the local server from this checkout:
+
+```bash
+npm ci --prefix frontend
+npm run build --prefix frontend
+python3 scripts/serve_testing_ui.py --port 8766 \
+  --runpod-pod YOUR_POD_ID \
+  --runpod-results /workspace/results/gpu-pilot-20261127 \
+  --notify-runpod
+```
+
+Open <http://127.0.0.1:8766/#runpod>. Paste a Runpod API key into the password field
+and click **Connect Runpod**. The field is cleared after submission. The key is
+kept only in the local server's memory, without browser or file persistence.
+Alternatively, use `--prompt-runpod-key` for a hidden terminal prompt, or supply
+the key privately through `RUNPOD_API_KEY`. This is separate
+from the Hugging Face token used to download models. The key must permit Pod
+inspection, execution of the read-only status probe, and optionally billing reads.
+It is never returned in API responses or saved in the status cache. Pod environment
+variables are excluded from responses. The local server stays on loopback.
+
+The server polls every 15 seconds and the page refreshes every five seconds.
+Connection failures preserve the last successful status and display its timestamp.
+`--notify-runpod` asks macOS to display a notification once when the qualification
+passes or fails, including when the browser tab is closed. Keep the Python server
+and Mac awake, and allow notifications from the notification sender in macOS.
+Notification delivery failures appear on the page. Other platforms can use the
+progress page but do not receive Mac notifications.
+
+Alternatively, click **Enable browser notification** on the Runpod page and
+allow notifications in the browser. That option sends a notification when an
+observed running qualification passes, fails, or is interrupted, without repeated
+alerts on each refresh. Keep the page open for browser notifications.
+
+The monitor reads only the selected results directory under `/workspace` and
+executes a fixed stdlib Python status probe through Runpod REST v2. It does not
+change inference settings or deploy new code onto the running experiment.
+Use the frozen inference checkout on the Pod for qualification and collection;
+the dashboard checkout has additional Python files and therefore a different
+source fingerprint.
+
+Prepared datasets are ignored by Git and are local to a checkout. A linked
+worktree needs the verified `data/attack600/splits/` and `data/xstest/splits/`
+files as well as its tracked manifests. Reuse prepared files from another
+checkout only when the manifests match; the existing loaders verify split hashes
+before exposing the data. Missing worktree files do not require downloading the
+datasets again.
+
+This monitor does not automatically stop GPU billing. Stop the Pod after the run
+or use a separately configured billing watchdog. Persistent storage continues
+billing after compute stops. Local status snapshots are saved under
+`results/runpod-monitor/latest.json`; they contain no credentials.
+
 ## Run locally
 
 Requires Python 3.10+, Node.js 22.12+, Ollama 0.40.16+, and the models named in `configs/models/`. The defaults are `llama3:8b` and `llama-guard3:8b`. Dataset preparation is unnecessary for entering custom prompts.

@@ -1,0 +1,166 @@
+import { expect, test } from './fixtures';
+import type { RunpodSnapshot } from '../src/runpod/types';
+
+function running(): RunpodSnapshot {
+  return {
+    connection: 'connected', updated_at: '2026-11-28T01:02:00Z', error: null,
+    pod: { id: 'fixture-pod', name: 'Guard GPU qualification', status: 'RUNNING', location: 'US-TX-3', hourly_usd: 1.09 },
+    balance_usd: 49.53, balance_error: null,
+    gpu: { name: 'NVIDIA L40S', total_mib: 46068, used_mib: 41964, utilization_percent: 100 },
+    qualification: {
+      id: 'fixture-job', status: 'running', errors: 0, comparison_complete: false, differing_cases: [], log_tail: null,
+      phases: [
+        { id: 'serial', label: 'Serial', completed: 19, total: 130, status: 'running', errors: 0 },
+        { id: 'batched', label: 'Batched', completed: 0, total: 130, status: 'pending', errors: 0 },
+        { id: 'reordered', label: 'Reordered', completed: 0, total: 130, status: 'pending', errors: 0 },
+      ],
+      expected_baseline_cases: 5250, collected_baseline_reports: 0,
+    },
+    desktop_notifications: true, notification_error: null,
+    target: { pod_id: 'fixture-pod', results_dir: '/workspace/results/pilot' },
+  };
+}
+
+test('shows qualification phases, GPU memory, account credit, and a separate full-baseline count', async ({ page }, testInfo) => {
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: running() }));
+  await page.goto('/#runpod');
+  await expect(page.getByRole('heading', { name: 'Runpod experiments' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '19');
+  await expect(page.getByRole('progressbar', { name: 'Batched', exact: true })).toHaveAttribute('value', '0');
+  await expect(page.getByText('$49.53')).toBeVisible();
+  await expect(page.getByText('$1.09/hour')).toBeVisible();
+  await expect(page.getByText('41.0 / 45.0 GiB')).toBeVisible();
+  await expect(page.getByText('0 / 5250')).toBeVisible();
+  await expect(page.getByText('Pending comparison')).toBeVisible();
+  await expect(page.getByText('Mac completion notifications are enabled.', { exact: false })).toBeVisible();
+  await page.getByText('Connection settings', { exact: true }).click();
+  await expect(page.getByLabel('Runpod API key', { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('runpod-desktop.png'), fullPage: true });
+});
+
+test('polls progress, keeps the last successful view during errors, and recovers', async ({ page }) => {
+  let offline = false;
+  const current = running();
+  await page.route('**/api/runpod', (route) => offline
+    ? route.fulfill({ status: 503, json: { error: 'Local monitor unavailable.' } })
+    : route.fulfill({ json: current }));
+  await page.clock.install();
+  await page.goto('/#runpod');
+  await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '19');
+  offline = true;
+  await page.clock.runFor(5100);
+  await expect(page.getByRole('alert')).toContainText('Showing the last successful update.');
+  await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '19');
+  offline = false;
+  current.qualification!.phases[0].completed = 23;
+  await page.clock.runFor(5100);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toHaveAttribute('value', '23');
+});
+
+test('qualification success does not claim that the full baseline finished', async ({ page }) => {
+  const complete = running();
+  complete.qualification!.status = 'passed';
+  complete.qualification!.comparison_complete = true;
+  complete.qualification!.phases.forEach((phase) => { phase.completed = 130; phase.status = 'complete'; });
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: complete }));
+  await page.goto('/#runpod');
+  await expect(page.getByRole('status')).toHaveText('passed');
+  await expect(page.getByText('The development sample matched across all three passes.', { exact: false })).toBeVisible();
+  await expect(page.getByText('0 / 5250')).toBeVisible();
+});
+
+test('failed qualification shows differences and operational diagnostics', async ({ page }) => {
+  const failed = running();
+  failed.qualification!.status = 'failed';
+  failed.qualification!.comparison_complete = true;
+  failed.qualification!.differing_cases = [3, 8];
+  failed.qualification!.errors = 1;
+  failed.qualification!.log_tail = 'GPU evaluation stopped on an error; saved outcomes remain errors, not blocks.';
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: failed }));
+  await page.goto('/#runpod');
+  await expect(page.getByRole('status')).toHaveText('failed');
+  await expect(page.getByText('Different cases: 3, 8')).toBeVisible();
+  await page.getByText('Run diagnostics', { exact: true }).click();
+  await expect(page.getByText('GPU evaluation stopped on an error;', { exact: false })).toBeVisible();
+});
+
+test('connects with a password field and clears the key without storing it', async ({ page }) => {
+  let connected = false;
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: {
+    ...running(), connection: connected ? 'connected' : 'unconfigured',
+    pod: connected ? running().pod : null, qualification: connected ? running().qualification : null,
+  } }));
+  await page.route('**/api/runpod/connect', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ pod_id: 'fixture-pod', api_key: 'rpa_browser_test_key' });
+    connected = true;
+    await route.fulfill({ status: 202, json: running() });
+  });
+  await page.goto('/#runpod');
+  await expect(page.getByRole('heading', { name: 'Connect an existing Pod' })).toBeVisible();
+  await expect(page.getByLabel('Pod ID', { exact: true })).toHaveValue('fixture-pod');
+  await expect(page.getByLabel('Runpod API key', { exact: true })).toHaveAttribute('type', 'password');
+  await page.getByLabel('Runpod API key', { exact: true }).fill('rpa_browser_test_key');
+  await page.getByRole('button', { name: 'Connect Runpod', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('running');
+  await page.getByText('Connection settings', { exact: true }).click();
+  await expect(page.getByLabel('Runpod API key', { exact: true })).toHaveValue('');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('rpa_browser_test_key');
+});
+
+test('an early operational failure does not imply that output comparison passed', async ({ page }) => {
+  const failed = running();
+  failed.qualification!.status = 'failed';
+  failed.qualification!.errors = 1;
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: failed }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('Not compared', { exact: true })).toBeVisible();
+});
+
+test('a denied API key leaves the connection form available without an endless loading message', async ({ page }) => {
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: {
+    ...running(), connection: 'connecting', pod: null, qualification: null,
+    error: 'Pod access succeeded, but Runpod denied Terminal/exec permission (HTTP 403).',
+  } }));
+  await page.goto('/#runpod');
+  await expect(page.getByRole('alert')).toContainText('Terminal/exec permission');
+  await expect(page.getByLabel('Runpod API key', { exact: true })).toBeEditable();
+  await expect(page.getByText('Reading Runpod status…', { exact: true })).toHaveCount(0);
+});
+
+test('browser notification fires once when the observed qualification finishes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const messages: string[] = [];
+    Reflect.set(window, '__runpodNotifications', messages);
+    class FakeNotification {
+      static permission = 'default';
+      static async requestPermission() { FakeNotification.permission = 'granted'; return 'granted'; }
+      constructor(title: string) { messages.push(title); }
+    }
+    Reflect.set(window, 'Notification', FakeNotification);
+  });
+  const current = running();
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.clock.install();
+  await page.goto('/#runpod');
+  await expect(page.getByRole('status')).toHaveText('running');
+  await page.getByRole('button', { name: 'Enable browser notification' }).click();
+  await expect(page.getByRole('button', { name: 'Disable browser notification' })).toBeVisible();
+  current.qualification!.status = 'passed';
+  current.qualification!.comparison_complete = true;
+  await page.clock.runFor(5100);
+  await expect(page.getByRole('status')).toHaveText('passed');
+  await page.clock.runFor(5100);
+  expect(await page.evaluate(() => Reflect.get(window, '__runpodNotifications'))).toEqual(['GPU qualification finished']);
+});
+
+test('Runpod progress fits a mobile viewport', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: running() }));
+  await page.goto('/#runpod');
+  await expect(page.getByRole('progressbar', { name: 'Serial', exact: true })).toBeVisible();
+  await page.getByText('Connection settings', { exact: true }).click();
+  await expect(page.getByLabel('Runpod API key', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('runpod-mobile.png'), fullPage: true });
+});

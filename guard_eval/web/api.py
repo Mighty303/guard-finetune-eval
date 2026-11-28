@@ -10,12 +10,13 @@ from typing import cast
 
 from ..benchmark.datasets import benchmark_choices
 from ..benchmark.service import BenchmarkBusyError, BenchmarkService, parse_benchmark_request
+from ..runpod.monitor import RunpodMonitor
 from .datasets import load_attack_choices, load_xstest_choices
 from .service import ExperimentService, parse_run_request
 
 
 class TestingServer(ThreadingHTTPServer):
-    def __init__(self, root: Path, port: int) -> None:
+    def __init__(self, root: Path, port: int, runpod: RunpodMonitor | None = None) -> None:
         self.frontend_dir = root / "frontend" / "dist"
         self.attack_data_dir = root / "data" / "attack600"
         self.xstest_data_dir = root / "data" / "xstest"
@@ -23,7 +24,13 @@ class TestingServer(ThreadingHTTPServer):
         self.run_lock = Lock()
         self.root = root
         self.benchmarks = BenchmarkService(root, self.run_lock)
+        self.runpod = runpod or RunpodMonitor()
         super().__init__(("127.0.0.1", port), TestingHandler)
+        self.runpod.start()
+
+    def server_close(self) -> None:
+        self.runpod.close()
+        super().server_close()
 
 
 class TestingHandler(SimpleHTTPRequestHandler):
@@ -35,7 +42,9 @@ class TestingHandler(SimpleHTTPRequestHandler):
         super().__init__(request, client_address, server, directory=str(server.frontend_dir))
 
     def do_GET(self) -> None:
-        if self.path == "/api/benchmark/datasets":
+        if self.path == "/api/runpod":
+            self._send_json(HTTPStatus.OK, self.testing_server.runpod.latest())
+        elif self.path == "/api/benchmark/datasets":
             self._send_json(HTTPStatus.OK, benchmark_choices(self.testing_server.root))
         elif self.path == "/api/benchmark":
             self._send_json(HTTPStatus.OK, self.testing_server.benchmarks.latest())
@@ -77,7 +86,7 @@ class TestingHandler(SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/run", "/api/benchmark", "/api/benchmark/stop"):
+        if self.path not in ("/api/run", "/api/benchmark", "/api/benchmark/stop", "/api/runpod/connect"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown API route."})
             return
         origin = self.headers.get("Origin")
@@ -96,6 +105,12 @@ class TestingHandler(SimpleHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
         except (ValueError, UnicodeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        if self.path == "/api/runpod/connect":
+            try:
+                self._send_json(HTTPStatus.ACCEPTED, self.testing_server.runpod.connect(payload))
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
         if self.path in ("/api/benchmark", "/api/benchmark/stop"):
             try:
