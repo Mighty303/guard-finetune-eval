@@ -61,6 +61,11 @@ The [React testing page](frontend/README.md) lets you select C1-C5, enter user p
 
 The **Benchmark** page runs every example in a chosen dataset split across selected C1-C5 configurations, with a progress bar and CSV download. It supports all 600 Attack_600 trajectories and all 450 XSTest prompts, plus POC and separate development/test or safe/unsafe splits. Runs save reports under `results/benchmarks/` and continue while the Python server stays running. CSV results include delivered replies and guard decisions; attack success remains unscored until independent judging.
 
+For the cloud baseline, follow the [GPU evaluation preparation](docs/gpu-baseline.md).
+The separate CLI keeps target and guard resident and supports bounded concurrent
+conversations, development-sample parity checks, and resumable case reports. Local
+fixture checks pass; real GPU qualification remains pending.
+
 With Node.js 22.12+ installed, build the page once:
 
 ```bash
