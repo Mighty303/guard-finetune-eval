@@ -23,7 +23,7 @@ class RunpodMonitor:
         self.notified: set[str] = set()
         self.notification_failures: set[str] = set()
         self.state: dict = {"connection": "connecting" if client else "unconfigured", "updated_at": None,
-                            "error": None, "pod": None, "qualification": None, "gpu": None,
+                            "error": None, "pod": None, "qualification": None, "training": None, "gpu": None,
                             "balance_usd": None, "balance_error": None, "desktop_notifications": notify,
                             "notification_error": None,
                             "target": {"pod_id": self.pod_id, "results_dir": self.results_dir}}
@@ -49,7 +49,7 @@ class RunpodMonitor:
             self.client, self.pod_id = client, client.pod_id
             self.revision += 1
             self.state = {**self.state, "connection": "connecting", "error": None, "pod": None,
-                          "qualification": None, "gpu": None, "balance_usd": None, "updated_at": None,
+                          "qualification": None, "training": None, "gpu": None, "balance_usd": None, "updated_at": None,
                           "target": {"pod_id": self.pod_id, "results_dir": self.results_dir}}
         self.wakeup.set()
         self.start()
@@ -84,6 +84,21 @@ class RunpodMonitor:
                     if previous["status"] == "running":
                         previous["status"] = "interrupted"
             job = snapshot.get("qualification")
+            training = snapshot.get('training')
+            if training is None and snapshot.get('pod', {}).get('status') != 'RUNNING':
+                training = self.latest().get('training')
+                if training is not None:
+                    snapshot['training'] = training
+                    if training['fine_tuning']['status'] in ('running', 'preparing'):
+                        training['fine_tuning']['status'] = 'interrupted'
+            if self.notify and training and training['fine_tuning']['status'] in ('complete', 'failed'):
+                token = training['id'] + ':training'
+                if token not in self.notified:
+                    self.notified.add(token)
+                    if not self._notify('training_complete' if training['fine_tuning']['status'] == 'complete' else 'training_failed'):
+                        self.notification_failures.add(token)
+                if token in self.notification_failures:
+                    snapshot['notification_error'] = 'The Mac completion notification could not be delivered.'
             if self.notify and job and job["status"] in ("passed", "failed") and job["id"] not in self.notified:
                 self.notified.add(job["id"])
                 if not self._notify(job["status"]):
@@ -117,7 +132,8 @@ class RunpodMonitor:
     def _notify(status: str) -> bool:
         if sys.platform != "darwin":
             return False
-        message = "Runpod qualification passed." if status == "passed" else "Runpod qualification needs attention."
+        message = {'passed': 'Runpod qualification passed.', 'training_complete': 'Fine-tuning finished and the adapter was verified.',
+                   'training_failed': 'Fine-tuning needs attention.'}.get(status, 'Runpod qualification needs attention.')
         try:
             result = subprocess.run(["/usr/bin/osascript", "-e",
                                      f'display notification "{message}" with title "Guard evaluation" sound name "Glass"'],

@@ -61,7 +61,7 @@ class RunpodClient:
         snapshot = {"connection": "connected", "updated_at": datetime.now(timezone.utc).isoformat(),
                     "error": None, "pod": {"id": self.pod_id, "name": pod.get("name"), "status": status,
                                            "location": pod.get("dataCenterId"), "hourly_usd": pod.get("cost")},
-                    "qualification": None, "gpu": None, "balance_usd": None, "balance_error": None}
+                    "qualification": None, "training": None, "gpu": None, "balance_usd": None, "balance_error": None}
         if status == "RUNNING":
             # Only this fixed read-only program is executed. No shell, model
             # requests, job launch, stop, or user-provided command is accepted.
@@ -79,7 +79,7 @@ class RunpodClient:
                         or not isinstance(job.get("phases"), list) or not isinstance(job.get("id"), str)):
                     raise ValueError("Missing job status.")
                 snapshot.update(qualification=observed["qualification"], gpu=observed.get("gpu"),
-                                updated_at=observed["checked_at"])
+                                training=observed.get("training"), updated_at=observed["checked_at"])
             except (KeyError, TypeError, ValueError):
                 raise RunpodError("The Pod returned an invalid experiment status.") from None
         try:

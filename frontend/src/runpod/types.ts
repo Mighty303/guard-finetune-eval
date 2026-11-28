@@ -26,6 +26,7 @@ export interface RunpodSnapshot {
   balance_usd: number | null;
   balance_error: string | null;
   gpu: { name: string; total_mib: number; used_mib: number; utilization_percent: number } | null;
+  training?: RunpodTraining | null;
   qualification: {
     id: string;
     status: 'running' | 'passed' | 'failed' | 'not_started' | 'interrupted';
@@ -44,4 +45,32 @@ export interface RunpodSnapshot {
   desktop_notifications: boolean;
   notification_error: string | null;
   target: { pod_id: string; results_dir: string };
+}
+
+export interface RunpodTraining {
+  id: string;
+  stage: string;
+  smoke: {
+    status: 'pending' | 'running' | 'passed' | 'failed';
+    completed_steps: number;
+    total_steps: number;
+    checks: { id: string; label: string; status: 'pending' | 'passed' | 'failed' }[];
+    peak_reserved_gib: number | null;
+  };
+  fine_tuning: {
+    status: 'not_started' | 'preparing' | 'running' | 'complete' | 'failed' | 'interrupted';
+    completed_steps: number;
+    total_steps: number;
+    epochs: number;
+    steps_per_epoch: number;
+    gradient_accumulation: number | null;
+    latest_loss: number | null;
+    started_at: string | null;
+    finished_at: string | null;
+    progress_updated_at: string | null;
+    seconds_per_step: number | null;
+    smoke_estimated_seconds: number | null;
+    latest_checkpoint: string | null;
+    adapter_verified: boolean;
+  };
 }

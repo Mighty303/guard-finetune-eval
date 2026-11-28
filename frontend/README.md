@@ -33,7 +33,7 @@ Keep Ollama and the Python server running for the duration of a batch. The serve
 
 ## Runpod monitor
 
-The **Runpod** page follows an existing GPU qualification. It does not launch a
+The **Runpod** page follows an existing GPU qualification or target-training run. It does not launch a
 benchmark or change the running Pod. Qualification progress and the number of
 saved full-baseline reports are displayed separately. A completed conversation
 does not establish attack success, and a passing qualification sample does not
@@ -126,6 +126,21 @@ This monitor does not automatically stop GPU billing. Stop the Pod after the run
 or use a separately configured billing watchdog. Persistent storage continues
 billing after compute stops. Local status snapshots are saved under
 `results/runpod-monitor/latest.json`; they contain no credentials.
+
+For the training pipeline, set `--runpod-results` to its output directory, such
+as `/workspace/results/training-20261128`. The page displays the three GPU smoke
+microsteps and checksum, context length, finite loss, adapter effect, and reload
+checks. It automatically follows with full fine-tuning progress without another
+connection or page reload. Training counts come from saved loss events, with
+epoch, latest loss, checkpoint, elapsed time, and an ETA from recent XTuner timers.
+Partial log writes do not count as completed microsteps. Reaching the step total
+is followed by adapter verification before the page reports completion.
+
+Stale progress hides the ETA. A stopped Pod retains the last observation and
+marks an unfinished run interrupted; it does not infer completion. Mac and
+opt-in browser notifications also support observed training completion/failure.
+When monitoring separate Pods with separate local servers, use distinct
+`--runpod-cache` paths to keep their saved snapshots separate.
 
 ## Run locally
 

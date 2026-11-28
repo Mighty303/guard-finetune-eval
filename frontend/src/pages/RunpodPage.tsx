@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { request } from '../api';
 import type { RunpodSnapshot } from '../runpod/types';
 import { duration, runTiming, type RunpodTimingRecord } from '../runpod/timing';
+import TrainingProgress from '../runpod/TrainingProgress';
 
 export default function RunpodPage() {
   const [snapshot, setSnapshot] = useState<RunpodSnapshot | null>(null);
@@ -18,6 +19,7 @@ export default function RunpodPage() {
   const initializedTarget = useRef(false);
   const notificationEnabled = useRef(browserNotifications);
   const previousJob = useRef<{ id: string; status: string } | null>(null);
+  const previousTraining = useRef<{ id: string; status: string } | null>(null);
   notificationEnabled.current = browserNotifications;
 
   useEffect(() => {
@@ -63,6 +65,22 @@ export default function RunpodPage() {
             } catch { setNotificationError('The browser could not deliver the completion notification.'); }
           }
           previousJob.current = job ? { id: job.id, status: job.status } : null;
+          const training = next.training;
+          const previous = previousTraining.current;
+          if (training && notificationEnabled.current && typeof Notification !== 'undefined'
+            && Notification.permission === 'granted' && previous?.id === training.id
+            && ['running', 'preparing'].includes(previous.status)
+            && ['complete', 'failed'].includes(training.fine_tuning.status)
+            && localStorage.getItem(`runpod-training-notified:${training.id}`) !== training.fine_tuning.status) {
+            try {
+              new Notification('Fine-tuning finished', {
+                body: training.fine_tuning.status === 'complete' ? 'The final adapter was saved and verified.' : 'Training needs attention. Open the Runpod page.',
+                tag: training.id,
+              });
+              localStorage.setItem(`runpod-training-notified:${training.id}`, training.fine_tuning.status);
+            } catch { setNotificationError('The browser could not deliver the completion notification.'); }
+          }
+          previousTraining.current = training ? { id: training.id, status: training.fine_tuning.status } : null;
           setSnapshot(next); setError(null);
         }
       } catch (failure) {
@@ -139,7 +157,7 @@ export default function RunpodPage() {
     <header className="page-header">
       <p className="project-name">guard-finetune-eval</p>
       <h1>Runpod experiments</h1>
-      <p>Follow the GPU qualification and baseline collection.</p>
+      <p>Follow GPU qualification, baseline experiments, and target fine-tuning.</p>
     </header>
     {failure && <p className="notice error" role="alert">{failure}
       {snapshot?.updated_at && ' Showing the last successful update.'}</p>}
@@ -167,6 +185,8 @@ export default function RunpodPage() {
           {' '}Storage charges are separate. This monitor does not stop billing automatically.</p>
         {snapshot.balance_error && <p className="hint">{snapshot.balance_error}</p>}
       </section>
+      {snapshot.training && <TrainingProgress training={snapshot.training} snapshot={error ? { ...snapshot, error } : snapshot} now={now} />}
+      {!snapshot.training && <>
       <section className="panel runpod-panel" aria-label="Full experiment progress">
         <div className="benchmark-heading">
           <h2>Full experiments — C1–C5</h2>
@@ -245,13 +265,14 @@ export default function RunpodPage() {
           {job.log_tail && <details className="benchmark-errors"><summary>Run diagnostics</summary><pre>{job.log_tail}</pre></details>}
         </>}
       </section>
+      </>}
     </>}
     {snapshot?.connection !== 'unconfigured' && <footer className="runpod-footer">
       <p className="hint">{snapshot?.updated_at ? `Last successful update: ${new Date(snapshot.updated_at).toLocaleString()}.` : 'Waiting for the first update.'}
         {' '}The server checks Runpod every 15 seconds.</p>
       <p className="hint">{snapshot?.desktop_notifications
         ? 'Mac completion notifications are enabled. Keep the local Python server and this Mac awake; the page may be closed.'
-        : 'Start the server with --notify-runpod to receive a Mac notification when qualification finishes.'}</p>
+        : 'Start the server with --notify-runpod to receive a Mac notification when qualification or fine-tuning finishes.'}</p>
       <button type="button" className="runpod-notification-button" onClick={() => void toggleNotifications()}>
         {browserNotifications ? 'Disable browser notification' : 'Enable browser notification'}
       </button>
