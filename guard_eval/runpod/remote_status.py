@@ -116,7 +116,9 @@ def inspect_training(root: Path) -> dict | None:
 def inspect_job(root: Path) -> dict:
     directory = root / "qualification"
     plan_path = directory / "plan.json"
-    plan = json.loads(plan_path.read_text()) if plan_path.exists() else {}
+    plan = json.loads(plan_path.read_text()) if plan_path.exists() else read_json(root / 'plan.json')
+    post_training = plan.get('configuration_label') == 'C6–C10'
+    pipeline = read_json(root / 'pipeline-state.json') if post_training else {}
     total = plan.get("qualification_cases_per_pass", 0)
     pid_path = root / "qualification.pid"
     pid = int(pid_path.read_text()) if pid_path.exists() else None
@@ -124,7 +126,8 @@ def inspect_job(root: Path) -> dict:
     if pid is not None:
         try:
             running = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-            running = running and b"run_gpu_baseline.py" in Path(f"/proc/{pid}/cmdline").read_bytes()
+            command = Path(f"/proc/{pid}/cmdline").read_bytes()
+            running = running and any(name in command for name in (b'run_gpu_baseline.py', b'run_gpu_finetuned.py'))
         except OSError:
             pass
     log_path = root / "qualification.log"
@@ -168,7 +171,7 @@ def inspect_job(root: Path) -> dict:
     result = json.loads(result_path.read_text()) if result_path.exists() else None
     status = ("passed" if result.get("sample_parity_passed") is True and not result.get("different_cases") else "failed") if result else (
         "running" if running else "failed" if pid is not None or directory.exists() else "not_started")
-    baseline = root.parent / "gpu-baseline" / "cases"
+    baseline = root / 'collection/cases' if post_training else root.parent / "gpu-baseline" / "cases"
     baseline_reports = sorted(baseline.glob("*-attempt*.json"))
     starts = []
     for path in baseline_reports[:16]:
@@ -180,7 +183,7 @@ def inspect_job(root: Path) -> dict:
         except (OSError, ValueError):
             pass
     summary = baseline.parent / "collection-summary.json"
-    progress_path = baseline.parent / "progress-summary.json"
+    progress_path = root / 'progress-summary.json' if post_training else baseline.parent / "progress-summary.json"
     progress = {}
     if progress_path.exists():
         try:
@@ -191,6 +194,8 @@ def inspect_job(root: Path) -> dict:
         except (OSError, ValueError):
             pass
     return {"id": f"{root.name}:{pid}", "status": status, "phases": phases,
+            'configuration_label': 'C6–C10' if post_training else 'C1–C5',
+            'pipeline_stage': pipeline.get('stage'),
             "comparison_complete": result is not None,
             "errors": sum(item["status"] in ("error", "interrupted") for item in events),
             "differing_cases": result.get("different_cases", []) if result else [],

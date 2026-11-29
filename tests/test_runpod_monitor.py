@@ -126,6 +126,28 @@ class MonitorTests(unittest.TestCase):
 
 
 class RemoteStatusTests(unittest.TestCase):
+    def test_finetuned_run_uses_its_own_collection_and_labels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'postft'
+            cases = root / 'collection/cases'
+            cases.mkdir(parents=True)
+            (root / 'plan.json').write_text(json.dumps({'configuration_label': 'C6–C10',
+                'case_plan_sha256': 'postft-plan', 'full_cases': 5250, 'qualification_cases_per_pass': 130}))
+            (root / 'pipeline-state.json').write_text(json.dumps({'stage': 'qualifying'}))
+            (cases / '00001-attempt01.json').write_text(json.dumps({'started_at': '2026-11-29T08:00:00+00:00'}))
+            old = Path(directory) / 'gpu-baseline/cases'
+            old.mkdir(parents=True)
+            for i in range(2):
+                (old / f'{i:05d}-attempt01.json').write_text('{}')
+            (root / 'progress-summary.json').write_text(json.dumps({'case_plan_sha256': 'postft-plan',
+                'datasets': [{'id': 'attack600', 'completed_items': 0}]}))
+            result = inspect_job(root)
+            self.assertEqual(result['configuration_label'], 'C6–C10')
+            self.assertEqual(result['pipeline_stage'], 'qualifying')
+            self.assertEqual(result['collected_baseline_reports'], 1)
+            self.assertEqual(result['expected_baseline_cases'], 5250)
+            self.assertEqual(result['dataset_progress'][0]['id'], 'attack600')
+
     def test_dataset_progress_is_accepted_only_for_the_matching_case_plan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "pilot"

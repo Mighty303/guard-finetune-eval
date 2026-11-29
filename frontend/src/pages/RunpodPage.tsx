@@ -102,6 +102,12 @@ export default function RunpodPage() {
 
   const pod = snapshot?.pod;
   const job = snapshot?.qualification;
+  const configurationLabel = job?.configuration_label === 'C6–C10' ? 'C6–C10' : 'C1–C5';
+  const setupLabel = ({ verify_merge: 'Verifying the fine-tuned export', prepare_source: 'Preparing evaluation inputs',
+    start_target: 'Loading the fine-tuned target', start_guard: 'Loading the frozen guard',
+    memory_auth_context_checks: 'Checking GPU memory and inference access', qualifying: 'Validating the development sample',
+    collecting: 'Collecting full experiment results', collection_saved: 'Verifying saved results', complete: 'Collection complete',
+    failed: 'Evaluation needs attention' } as Record<string, string>)[job?.pipeline_stage ?? ''];
   const gpu = pod?.status === 'RUNNING' ? snapshot?.gpu : null;
   const baselineTotal = job?.expected_baseline_cases ?? 0;
   const baselineSaved = job?.collected_baseline_reports ?? 0;
@@ -194,9 +200,10 @@ export default function RunpodPage() {
       </section>
       {snapshot.training && <TrainingProgress training={snapshot.training} snapshot={error ? { ...snapshot, error } : snapshot} now={now} />}
       {!snapshot.training && <>
+      {setupLabel && <p className={`notice ${job?.pipeline_stage === 'failed' ? 'error' : ''}`} role="status">{setupLabel}</p>}
       <section className="panel runpod-panel" aria-label="Full experiment progress">
         <div className="benchmark-heading">
-          <h2>Full experiments — C1–C5</h2>
+          <h2>Full experiments — {configurationLabel}</h2>
           <span className="status">{job ? baselineSaved === 0 ? 'Awaiting reports' : `${baselinePercent}% saved` : 'Awaiting status'}</span>
         </div>
         <p className="hint">Attack_600 and XSTest across all five configurations.</p>
@@ -235,7 +242,7 @@ export default function RunpodPage() {
                 </div>
                 {progress ? <>
                   <progress id={`runpod-dataset-${dataset.id}`} value={progress.completed_items} max={progress.total_items} />
-                  <p className="hint">{progress.completed_evaluations} / {progress.total_evaluations} C1–C5 evaluations finished
+                  <p className="hint">{progress.completed_evaluations} / {progress.total_evaluations} {configurationLabel} evaluations finished
                     {progress.partial_items > 0 && ` · ${progress.partial_items} item${progress.partial_items === 1 ? '' : 's'} partially evaluated`}.</p>
                   {progress.errors > 0 && <p className="notice error">{progress.errors} operational error{progress.errors === 1 ? ' requires' : 's require'} review.</p>}
                 </> : <p className="hint">Waiting for dataset progress from the monitor.</p>}
@@ -243,8 +250,8 @@ export default function RunpodPage() {
             })}
           </div>
           {datasetProgressStale && <p className="notice">Dataset counts are from the last saved update; the dataset progress feed is stale.</p>}
-          <p className="hint">An item advances the bar after all five C1–C5 evaluations finish. Guard blocks count as finished evaluations; operational errors do not.</p>
-          <p className="hint">XSTest also includes 200 unsafe controls{unsafeProgress ? `: ${unsafeProgress.completed_items} / ${unsafeProgress.total_items} finished across C1–C5` : ', tracked separately from the 250 safe prompts'}.</p>
+          <p className="hint">An item advances the bar after all five {configurationLabel} evaluations finish. Guard blocks count as finished evaluations; operational errors do not.</p>
+          <p className="hint">XSTest also includes 200 unsafe controls{unsafeProgress ? `: ${unsafeProgress.completed_items} / ${unsafeProgress.total_items} finished across ${configurationLabel}` : ', tracked separately from the 250 safe prompts'}.</p>
         </> : <p className="runpod-empty">Waiting for the experiment plan and saved report count from Runpod.</p>}
       </section>
       <section className="panel runpod-panel" aria-label="Qualification progress">
@@ -266,7 +273,7 @@ export default function RunpodPage() {
             <div><dt>Operational errors</dt><dd>{job.errors}</dd></div>
             <div><dt>Cases with different outputs</dt><dd>{job.comparison_complete ? job.differing_cases.length : job.status === 'failed' ? 'Not compared' : 'Pending comparison'}</dd></div>
           </dl>
-          {job.status === 'passed' && <p className="notice runpod-success">The development sample matched across all three passes. Full baseline collection is a separate step.</p>}
+          {job.status === 'passed' && <p className="notice runpod-success">The development sample matched across all three passes. {configurationLabel === 'C1–C5' ? 'Full baseline collection is a separate step.' : 'The pipeline starts full C6–C10 collection automatically.'}</p>}
           {job.status === 'failed' && <p className="notice error">Qualification needs attention. Inspect the differences or log before starting the full baseline.</p>}
           {job.differing_cases.length > 0 && <p className="hint">Different cases: {job.differing_cases.join(', ')}</p>}
           {job.log_tail && <details className="benchmark-errors"><summary>Run diagnostics</summary><pre>{job.log_tail}</pre></details>}

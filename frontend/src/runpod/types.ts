@@ -37,6 +37,8 @@ export interface RunpodSnapshot {
     log_tail: string | null;
     expected_baseline_cases: number;
     collected_baseline_reports: number;
+    configuration_label?: 'C1–C5' | 'C6–C10';
+    pipeline_stage?: string | null;
     baseline_started_at?: string | null;
     baseline_finished_at?: string | null;
     dataset_progress?: RunpodDatasetProgress[] | null;

@@ -305,3 +305,31 @@ test('Runpod progress fits a mobile viewport', async ({ page }, testInfo) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('runpod-mobile.png'), fullPage: true });
 });
+
+for (const mobile of [false, true]) {
+  test(`C6-C10 progress ${mobile ? 'mobile' : 'desktop'} evidence`, async ({ page }, testInfo) => {
+    const current = running();
+    current.updated_at = '2026-11-28T01:10:00Z';
+    current.qualification!.baseline_started_at = '2026-11-28T01:00:00Z';
+    await page.clock.install({ time: new Date('2026-11-28T01:09:59Z') });
+    await page.clock.pauseAt(new Date(current.updated_at));
+    current.qualification!.configuration_label = 'C6–C10';
+    current.qualification!.pipeline_stage = 'collecting';
+    current.qualification!.status = 'passed';
+    current.qualification!.comparison_complete = true;
+    current.qualification!.phases.forEach((phase) => { phase.completed = 130; phase.status = 'complete'; });
+    setSavedReports(current, 420);
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1280, height: 1000 });
+    await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+    await page.goto('/#runpod');
+    await expect(page.getByRole('heading', { name: 'Full experiments — C6–C10' })).toBeVisible();
+    await expect(page.getByText('Collecting full experiment results', { exact: true })).toBeVisible();
+    await expect(page.getByText('420 / 5250', { exact: true })).toBeVisible();
+    await expect(page.getByText('10m 00s', { exact: true })).toBeVisible();
+    await expect(page.getByText('~1h 55m', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Full experiment progress' })).not.toContainText('C1–C5');
+    await expect(page.getByText('The pipeline starts full C6–C10 collection automatically.', { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    await page.screenshot({ path: testInfo.outputPath(`postft-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true });
+  });
+}

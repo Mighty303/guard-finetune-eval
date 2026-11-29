@@ -100,6 +100,11 @@ C1–C5 configurations finish, including valid guard blocks. Partial items and
 operational errors remain separate. The 200 unsafe XSTest controls have a text
 counter so they do not inflate the safe-set bar.
 
+Fine-tuned runs use the same progress layout with explicit C6–C10 labels and
+their own collection directory. The pipeline stage shows model setup, sample
+qualification, and full collection separately. Dataset counts never combine
+fine-tuned reports with the original C1–C5 baseline.
+
 Start the lightweight progress publisher alongside the collector, outside the
 frozen inference source directory:
 
