@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { request } from '../api';
-import type { RunpodSnapshot } from '../runpod/types';
+import type { RunpodSnapshot, TrainingCompletionRecord } from '../runpod/types';
+import { recoverTrainingCompletion } from '../runpod/completion';
 import { duration, runTiming, type RunpodTimingRecord } from '../runpod/timing';
 import TrainingProgress from '../runpod/TrainingProgress';
 
@@ -49,7 +50,13 @@ export default function RunpodPage() {
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const next = await request<RunpodSnapshot>('/api/runpod');
+        let next = await request<RunpodSnapshot>('/api/runpod');
+        if (next.pod && ['EXITED', 'STOPPED'].includes(next.pod.status)) {
+          try {
+            const record = await request<TrainingCompletionRecord>('/runpod-training-completion.json', { cache: 'no-store' });
+            next = recoverTrainingCompletion(next, record);
+          } catch { /* No verified completion record: preserve the observed status. */ }
+        }
         if (mounted) {
           const job = next.qualification;
           if (job && notificationEnabled.current && typeof Notification !== 'undefined'
@@ -95,7 +102,7 @@ export default function RunpodPage() {
 
   const pod = snapshot?.pod;
   const job = snapshot?.qualification;
-  const gpu = snapshot?.gpu;
+  const gpu = pod?.status === 'RUNNING' ? snapshot?.gpu : null;
   const baselineTotal = job?.expected_baseline_cases ?? 0;
   const baselineSaved = job?.collected_baseline_reports ?? 0;
   const baselinePercent = baselineTotal > 0 ? Math.min(100, Math.round(baselineSaved / baselineTotal * 1000) / 10) : 0;

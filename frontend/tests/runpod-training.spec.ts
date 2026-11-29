@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import type { RunpodSnapshot, RunpodTraining } from '../src/runpod/types';
+import type { RunpodSnapshot, RunpodTraining, TrainingCompletionRecord } from '../src/runpod/types';
 
 function trainingSnapshot(): RunpodSnapshot {
   const training: RunpodTraining = {
@@ -100,3 +100,62 @@ test('observed training completion sends one browser notification', async ({ pag
   await page.clock.runFor(10200);
   expect(await page.evaluate(() => Reflect.get(window, '__trainingNotifications'))).toEqual(['Fine-tuning finished']);
 });
+
+function completionFor(current: RunpodSnapshot): TrainingCompletionRecord {
+  const training = structuredClone(current.training!);
+  training.stage = 'complete';
+  training.completion_source = 'verified_record';
+  Object.assign(training.fine_tuning, { status: 'complete', completed_steps: 3204, latest_loss: .6735,
+    adapter_verified: true, finished_at: '2026-11-29T02:58:21Z', latest_checkpoint: null });
+  return { schema_version: 1, pod_id: current.pod!.id, results_dir: current.target.results_dir,
+    job_id: training.id, verified_at: '2026-11-29T04:27:00Z', adapter_files_verified: 6,
+    adapter_sha256: 'a'.repeat(64), training };
+}
+
+test('verified completion repairs a missed final poll without a page reload', async ({ page }) => {
+  const current = trainingSnapshot();
+  current.pod!.status = 'EXITED';
+  current.training!.fine_tuning.status = 'interrupted';
+  let ready = false;
+  await page.clock.install();
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.route('**/runpod-training-completion.json', (route) => ready
+    ? route.fulfill({ json: completionFor(current) }) : route.fulfill({ status: 404, json: {} }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('Stopped — last saved progress', { exact: true })).toBeVisible();
+  ready = true;
+  await page.clock.runFor(5100);
+  await expect(page.getByText('Complete — adapter verified', { exact: true })).toBeVisible();
+  await expect(page.getByText('3204 / 3204', { exact: true })).toBeVisible();
+  await expect(page.getByText('100.0%', { exact: true })).toBeVisible();
+  await expect(page.getByText('Completion recovered from saved training records', { exact: false })).toBeVisible();
+});
+
+test('a completion artifact for another Pod cannot mark training complete', async ({ page }) => {
+  const current = trainingSnapshot();
+  current.pod!.status = 'EXITED';
+  current.training!.fine_tuning.status = 'interrupted';
+  const record = completionFor(current);
+  record.pod_id = 'other-pod';
+  await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+  await page.route('**/runpod-training-completion.json', (route) => route.fulfill({ json: record }));
+  await page.goto('/#runpod');
+  await expect(page.getByText('Stopped — last saved progress', { exact: true })).toBeVisible();
+  await expect(page.getByText('Complete — adapter verified', { exact: true })).toHaveCount(0);
+});
+
+for (const mobile of [false, true]) {
+  test(`recovered completion ${mobile ? 'mobile' : 'desktop'} evidence`, async ({ page }, testInfo) => {
+    const current = trainingSnapshot();
+    current.pod!.status = 'EXITED';
+    current.training!.fine_tuning.status = 'interrupted';
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1280, height: 1000 });
+    await page.route('**/api/runpod', (route) => route.fulfill({ json: current }));
+    await page.route('**/runpod-training-completion.json', (route) => route.fulfill({ json: completionFor(current) }));
+    await page.goto('/#runpod');
+    await expect(page.getByText('3204 / 3204', { exact: true })).toBeVisible();
+    await expect(page.getByText('Final adapter', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await page.screenshot({ path: testInfo.outputPath(`completion-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true });
+  });
+}

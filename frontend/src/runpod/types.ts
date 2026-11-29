@@ -50,6 +50,7 @@ export interface RunpodSnapshot {
 export interface RunpodTraining {
   id: string;
   stage: string;
+  completion_source?: 'verified_record';
   smoke: {
     status: 'pending' | 'running' | 'passed' | 'failed';
     completed_steps: number;
@@ -73,4 +74,15 @@ export interface RunpodTraining {
     latest_checkpoint: string | null;
     adapter_verified: boolean;
   };
+}
+
+export interface TrainingCompletionRecord {
+  schema_version: number;
+  pod_id: string;
+  results_dir: string;
+  job_id: string;
+  verified_at: string;
+  adapter_files_verified: number;
+  adapter_sha256: string;
+  training: RunpodTraining;
 }

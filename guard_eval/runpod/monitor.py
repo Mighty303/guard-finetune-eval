@@ -8,15 +8,17 @@ import sys
 from threading import Event, Lock, Thread
 
 from .client import RunpodClient, RunpodError
+from .completion import recover_completion
 
 
 class RunpodMonitor:
     def __init__(self, client: RunpodClient | None = None, *, notify: bool = False,
                  cache_path: Path | None = None, pod_id: str = "",
-                 results_dir: str = "/workspace/results/gpu-pilot-20261127") -> None:
+                 results_dir: str = "/workspace/results/gpu-pilot-20261127", completion_path: Path | None = None) -> None:
         self.client, self.notify, self.cache_path = client, notify, cache_path
         self.pod_id = client.pod_id if client else pod_id
         self.results_dir = client.results_dir if client else results_dir
+        self.completion_path = completion_path or Path(__file__).resolve().parents[2] / 'frontend/public/runpod-training-completion.json'
         self.lock, self.stop, self.wakeup = Lock(), Event(), Event()
         self.revision = 0
         self.worker: Thread | None = None
@@ -91,6 +93,8 @@ class RunpodMonitor:
                     snapshot['training'] = training
                     if training['fine_tuning']['status'] in ('running', 'preparing'):
                         training['fine_tuning']['status'] = 'interrupted'
+            snapshot = recover_completion(snapshot, self.completion_path)
+            training = snapshot.get('training')
             if self.notify and training and training['fine_tuning']['status'] in ('complete', 'failed'):
                 token = training['id'] + ':training'
                 if token not in self.notified:

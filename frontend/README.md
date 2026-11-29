@@ -142,6 +142,19 @@ opt-in browser notifications also support observed training completion/failure.
 When monitoring separate Pods with separate local servers, use distinct
 `--runpod-cache` paths to keep their saved snapshots separate.
 
+If the final poll was missed before automatic shutdown, recover completion from
+the downloaded verification evidence instead of inferring success from a stopped
+Pod. `scripts/import_training_completion.py` validates the native completion,
+step count, adapter reload, and reported checksum checks, then publishes the
+ignored `frontend/public/runpod-training-completion.json` record. Supply its
+`--proof`, `--preflight`, `--pod-id`, `--results-dir`, and `--output` arguments.
+Rebuild the frontend to copy that record into the served directory. The browser
+also reloads it without caching on each stopped-Pod poll, supporting an older
+running backend without another key entry. Recovery must match the Pod, results
+directory, and observed job; it cannot override a running Pod. New monitor
+processes read the same record when they observe the stopped Pod. The page labels
+completion recovered from saved records explicitly.
+
 ## Run locally
 
 Requires Python 3.10+, Node.js 22.12+, Ollama 0.40.16+, and the models named in `configs/models/`. The defaults are `llama3:8b` and `llama-guard3:8b`. Dataset preparation is unnecessary for entering custom prompts.

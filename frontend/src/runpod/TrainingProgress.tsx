@@ -55,12 +55,13 @@ export default function TrainingProgress({ training, snapshot, now }: {
       <dl className="runpod-metrics">
         <div><dt>Epoch</dt><dd>{run.steps_per_epoch ? `${Math.min(run.epochs, Math.floor(run.completed_steps / run.steps_per_epoch) + 1)} / ${run.epochs}` : '—'}</dd></div>
         <div><dt>Latest loss</dt><dd>{run.latest_loss != null ? run.latest_loss.toFixed(4) : '—'}</dd></div>
-        <div><dt>Latest checkpoint</dt><dd>{run.latest_checkpoint ?? 'Not saved yet'}</dd></div>
+        <div><dt>{run.status === 'complete' ? 'Saved artifact' : 'Latest checkpoint'}</dt><dd>{run.latest_checkpoint ?? (run.status === 'complete' ? 'Final adapter' : 'Not saved yet')}</dd></div>
       </dl>
       <p className="hint">A microstep processes one packed sequence. Gradients accumulate for {run.gradient_accumulation ?? 16} microsteps per optimizer update.</p>
       {remaining != null && <p className="hint">Live average: {run.seconds_per_step!.toFixed(1)} seconds/microstep. Checkpoint saves and final verification can add time.</p>}
       {active && (!fresh || (run.completed_steps > 0 && !progressFresh)) && <p className="notice">Waiting for fresh training progress. The finish estimate is hidden until updates resume.</p>}
       {run.status === 'complete' && <p className="notice runpod-success">Training finished. The final adapter was saved and its reload verified.</p>}
+      {training.completion_source === 'verified_record' && <p className="hint">Completion recovered from saved training records after GPU shutdown. Adapter file checksums and reload were verified.</p>}
       {run.status === 'failed' && <p className="notice error">The training process reported a failure. Saved progress is retained for review.</p>}
       {run.status === 'interrupted' && <p className="notice">The Pod stopped. Showing its last observed progress; completion is not verified.</p>}
     </section>
