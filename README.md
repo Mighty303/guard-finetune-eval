@@ -66,6 +66,14 @@ The separate CLI keeps target and guard resident and supports bounded concurrent
 conversations, development-sample parity checks, and resumable case reports. Local
 fixture checks pass; real GPU qualification remains pending.
 
+The **Runpod** page monitors GPU qualification and fine-tuning without sending model
+requests or changing cloud resources. It shows serial/batched/reordered progress,
+GPU usage, account credit, and the separate full-baseline report count. Training
+runs show smoke-test checks followed automatically by microstep progress, loss,
+epoch, checkpoint, and live ETA. See the
+[Runpod monitor setup](frontend/README.md#runpod-monitor) for private credential
+entry and Mac completion notifications.
+
 With Node.js 22.12+ installed, build the page once:
 
 ```bash

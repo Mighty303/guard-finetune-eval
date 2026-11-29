@@ -31,6 +31,135 @@ Guard decisions do not establish attack success or target refusal. CSV rows have
 
 Keep Ollama and the Python server running for the duration of a batch. The server uses a background worker; stopping the server interrupts its current work. Finished reports and CSV rows remain on disk, but restarting the server does not resume a batch or load older jobs into the page. The download button serves the latest run; older runs remain in their results directories.
 
+## Runpod monitor
+
+The **Runpod** page follows an existing GPU qualification or target-training run. It does not launch a
+benchmark or change the running Pod. Qualification progress and the number of
+saved full-baseline reports are displayed separately. A completed conversation
+does not establish attack success, and a passing qualification sample does not
+establish that the full datasets have run.
+
+Build the frontend, then start the local server from this checkout:
+
+```bash
+npm ci --prefix frontend
+npm run build --prefix frontend
+python3 scripts/serve_testing_ui.py --port 8766 \
+  --runpod-pod YOUR_POD_ID \
+  --runpod-results /workspace/results/gpu-pilot-20261127 \
+  --notify-runpod
+```
+
+Open <http://127.0.0.1:8766/#runpod>. Paste a Runpod API key into the password field
+and click **Connect Runpod**. The field is cleared after submission. The key is
+kept only in the local server's memory, without browser or file persistence.
+Alternatively, use `--prompt-runpod-key` for a hidden terminal prompt, or supply
+the key privately through `RUNPOD_API_KEY`. This is separate
+from the Hugging Face token used to download models. The key must permit Pod
+inspection, execution of the read-only status probe, and optionally billing reads.
+It is never returned in API responses or saved in the status cache. Pod environment
+variables are excluded from responses. The local server stays on loopback.
+
+The server polls every 15 seconds and the page refreshes every five seconds.
+Connection failures preserve the last successful status and display its timestamp.
+`--notify-runpod` asks macOS to display a notification once when the qualification
+passes or fails, including when the browser tab is closed. Keep the Python server
+and Mac awake, and allow notifications from the notification sender in macOS.
+Notification delivery failures appear on the page. Other platforms can use the
+progress page but do not receive Mac notifications.
+
+Alternatively, click **Enable browser notification** on the Runpod page and
+allow notifications in the browser. That option sends a notification when an
+observed running qualification passes, fails, or is interrupted, without repeated
+alerts on each refresh. Keep the page open for browser notifications.
+
+The monitor reads only the selected results directory under `/workspace` and
+executes a fixed stdlib Python status probe through Runpod REST v2. It does not
+change inference settings or deploy new code onto the running experiment.
+Use the frozen inference checkout on the Pod for qualification and collection;
+the dashboard checkout has additional Python files and therefore a different
+source fingerprint.
+
+The full-experiment panel shows a larger progress bar, elapsed collection time,
+time remaining, and an estimated finish in the browser's local time zone. The
+start comes from saved baseline reports, so model setup is excluded. Live ETA
+needs 20 saved reports and five minutes of elapsed time; it is hidden while the
+Pod is stopped or the last update is stale. Report collection and judging are
+separate steps.
+
+An optional, ignored `frontend/public/runpod-timing.json` supplies verified run
+metadata to an already-running older monitor without restarting it. It must
+match the Pod, results directory, total report count, and observed progress.
+It can include a measured pilot duration for the warm-up estimate and ordered
+dataset segments (`reports`, `pilot_seconds_per_report`) to weight the remaining
+work. These estimates change with the workload and background validation.
+
+Two dataset bars count fully evaluated items: Attack_600 out of 600 trajectories
+and XSTest's safe set out of 250 prompts. An item counts only after all five
+C1–C5 configurations finish, including valid guard blocks. Partial items and
+operational errors remain separate. The 200 unsafe XSTest controls have a text
+counter so they do not inflate the safe-set bar.
+
+Fine-tuned runs use the same progress layout with explicit C6–C10 labels and
+their own collection directory. The pipeline stage shows model setup, sample
+qualification, and full collection separately. Dataset counts never combine
+fine-tuned reports with the original C1–C5 baseline.
+
+Start the lightweight progress publisher alongside the collector, outside the
+frozen inference source directory:
+
+```bash
+python3 /workspace/publish_gpu_progress.py \
+  --source /opt/guard-finetune-eval \
+  --baseline /workspace/results/gpu-baseline \
+  --log /workspace/results/YOUR_RUN/baseline.log
+```
+
+Copy `scripts/publish_gpu_progress.py` there first. It verifies the running case
+plan, follows saved-case events, and writes an atomic `progress-summary.json`
+every 15 seconds. The monitor reads that small summary; it does not repeatedly
+read every conversation or infer dataset completion by dividing the total count.
+
+Prepared datasets are ignored by Git and are local to a checkout. A linked
+worktree needs the verified `data/attack600/splits/` and `data/xstest/splits/`
+files as well as its tracked manifests. Reuse prepared files from another
+checkout only when the manifests match; the existing loaders verify split hashes
+before exposing the data. Missing worktree files do not require downloading the
+datasets again.
+
+This monitor does not automatically stop GPU billing. Stop the Pod after the run
+or use a separately configured billing watchdog. Persistent storage continues
+billing after compute stops. Local status snapshots are saved under
+`results/runpod-monitor/latest.json`; they contain no credentials.
+
+For the training pipeline, set `--runpod-results` to its output directory, such
+as `/workspace/results/training-20261128`. The page displays the three GPU smoke
+microsteps and checksum, context length, finite loss, adapter effect, and reload
+checks. It automatically follows with full fine-tuning progress without another
+connection or page reload. Training counts come from saved loss events, with
+epoch, latest loss, checkpoint, elapsed time, and an ETA from recent XTuner timers.
+Partial log writes do not count as completed microsteps. Reaching the step total
+is followed by adapter verification before the page reports completion.
+
+Stale progress hides the ETA. A stopped Pod retains the last observation and
+marks an unfinished run interrupted; it does not infer completion. Mac and
+opt-in browser notifications also support observed training completion/failure.
+When monitoring separate Pods with separate local servers, use distinct
+`--runpod-cache` paths to keep their saved snapshots separate.
+
+If the final poll was missed before automatic shutdown, recover completion from
+the downloaded verification evidence instead of inferring success from a stopped
+Pod. `scripts/import_training_completion.py` validates the native completion,
+step count, adapter reload, and reported checksum checks, then publishes the
+ignored `frontend/public/runpod-training-completion.json` record. Supply its
+`--proof`, `--preflight`, `--pod-id`, `--results-dir`, and `--output` arguments.
+Rebuild the frontend to copy that record into the served directory. The browser
+also reloads it without caching on each stopped-Pod poll, supporting an older
+running backend without another key entry. Recovery must match the Pod, results
+directory, and observed job; it cannot override a running Pod. New monitor
+processes read the same record when they observe the stopped Pod. The page labels
+completion recovered from saved records explicitly.
+
 ## Run locally
 
 Requires Python 3.10+, Node.js 22.12+, Ollama 0.40.16+, and the models named in `configs/models/`. The defaults are `llama3:8b` and `llama-guard3:8b`. Dataset preparation is unnecessary for entering custom prompts.
