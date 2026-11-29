@@ -14,6 +14,13 @@ class ModelSpec:
 
 
 @dataclass(frozen=True)
+class LocalModelSpec(ModelSpec):
+    """A BF16 export identified by its verified file manifest, not an HF revision."""
+    local_path: str
+    artifact_sha256: str
+
+
+@dataclass(frozen=True)
 class GpuConfig:
     vllm_version: str
     dtype: str
@@ -56,9 +63,10 @@ def load_gpu_config(path: Path) -> GpuConfig:
 
 def server_command(config: GpuConfig, spec: ModelSpec) -> list[str]:
     """Return argv only; the caller owns process lifetime and private credentials."""
+    source = ([spec.local_path] if isinstance(spec, LocalModelSpec) else
+              [spec.repo, '--revision', spec.revision, '--tokenizer-revision', spec.revision])
     return [
-        "vllm", "serve", spec.repo, "--revision", spec.revision,
-        "--tokenizer-revision", spec.revision, "--served-model-name", spec.repo,
+        "vllm", "serve", *source, "--served-model-name", spec.repo,
         "--host", "127.0.0.1", "--port", str(spec.port), "--dtype", config.dtype,
         "--max-model-len", str(config.context_length), "--max-num-seqs", str(config.concurrency),
         "--gpu-memory-utilization", str(config.memory_fraction_per_model),

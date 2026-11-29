@@ -35,19 +35,24 @@ def validate_experiment_definition(config: object) -> ExperimentDefinition:
         "C3": ("history", "none"),
         "C4": ("none", "history"),
         "C5": ("history", "history"),
+        "C6": ("none", "none"),
+        "C7": ("latest", "none"),
+        "C8": ("history", "none"),
+        "C9": ("none", "history"),
+        "C10": ("history", "history"),
     }
     if not isinstance(config, dict) or set(config) != set(ExperimentDefinition.__annotations__):
         raise ValueError("Expected experiment fields: id, target, guard, input_guard, output_guard.")
     experiment_id = config["id"]
     if not isinstance(experiment_id, str) or experiment_id not in policy_to_modes:
-        raise ValueError("Expected an experiment ID from C1 through C5.")
+        raise ValueError("Expected an experiment ID from C1 through C10.")
     modes = (config["input_guard"], config["output_guard"])
     if modes != policy_to_modes[experiment_id]:
         raise ValueError(f"{experiment_id} requires input/output modes {policy_to_modes[experiment_id]}.")
     validate_profile_name(config["target"])
-    if experiment_id == "C1":
+    if experiment_id in ("C1", "C6"):
         if config["guard"] is not None:
-            raise ValueError("C1 requires guard to be null.")
+            raise ValueError(f"{experiment_id} requires guard to be null.")
     else:
         validate_profile_name(config["guard"])
     return cast(ExperimentDefinition, config)
