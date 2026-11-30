@@ -294,6 +294,10 @@ def main():
             result = ingest(args.output_dir, state, requests, cases)
         else:
             result, _ = progress(args.output_dir, state, requests, cases)
+        if 'failures' in result:
+            failures = result.pop('failures')
+            result['failure_count'] = len(failures)
+            result['failure_status_counts'] = dict(Counter(str(f.get('http_status', 'unknown')) for f in failures))
         print(json.dumps(result, indent=2))
 
 

@@ -164,7 +164,10 @@ python3 scripts/judge_wave.py ingest \
 
 Inspect the pilot responses and failure manifest before continuing with larger
 waves. Repeat prepare/curl/ingest with `--count 400` and a modest concurrency such
-as 12. Ingest only after curl has exited. Never execute a wave's curl config twice;
+as 4. The live account has a 450,000-token/minute limit; concurrency 12 eventually
+hit that limit, so the run reduced concurrency after retaining the successful
+outputs and inspecting the 429 failures. Ingest only after curl has exited.
+Never execute a wave's curl config twice;
 resume by ingesting its saved outputs, then prepare a new wave. Successful request
 IDs are skipped. The second attempt for an invalid response is separately budgeted.
 The runner stops on authorization/quota failures, an exceeded cost reservation,
