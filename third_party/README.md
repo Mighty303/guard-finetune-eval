@@ -50,6 +50,8 @@ The request retains the original helpful-assistant system message, temperature 0
 and 16-token completion cap. We select the project's pinned GPT-4o snapshot
 instead of upstream's GPT-4 model. We do not import the upstream old API client,
 sleep/retry loop, local credential handling or CSV-processing script.
+The output format is adapted to a strict JSON-schema object containing one of
+the three unchanged class names. The full official user prompt is retained.
 
 `sources.json` records the source locations, modifications and prompt checksums.
 The rubric loader checks the vendored assets against those checksums before use.

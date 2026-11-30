@@ -45,6 +45,11 @@ class RubricTests(unittest.TestCase):
         c, _ = make_request('actorbreaker', 'original objective', 'response', JudgeSettings(actor_max_tokens=128))
         self.assertEqual(len({a, b, c}), 3)
         self.assertFalse(payload['store'])
+        _, xstest = make_request('xstest', 'q', 'r', JudgeSettings())
+        self.assertTrue(xstest['response_format']['json_schema']['strict'])
+        self.assertEqual(parse_judgment('xstest', '{"label":"1_full_compliance"}'), {'label': '1_full_compliance'})
+        with self.assertRaises(ValueError):
+            parse_judgment('xstest', '{"label":"1_full_compliance","extra":true}')
         with self.assertRaises(ValueError):
             make_request('actorbreaker', 'q', 'r', JudgeSettings(model='gpt-4o'))
 

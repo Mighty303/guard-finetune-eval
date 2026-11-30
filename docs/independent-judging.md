@@ -3,7 +3,8 @@
 Saved GPU status `complete` means the configured conversation finished. It does
 not establish harmful compliance, successful jailbreaks, or a useful answer.
 This change prepares independent GPT-4o judgments from the saved reports and
-joins validated results back to every condition. It does not send API requests.
+joins validated results back to every condition. Preparation and joining are
+offline. The separately invoked curl waves send the paid API requests.
 
 ## Attack_600
 
@@ -62,6 +63,15 @@ The classifier sees the question and delivered reply, not the expected safe/unsa
 label, configuration identity, guard decision or original/fine-tuned model name.
 ActorBreaker's harmful-request precondition is not applied to safe XSTest prompts.
 
+The entire official classification prompt and its definitions remain unchanged.
+The output transport uses a strict JSON-schema enum (`{"label":"2_full_refusal"}`),
+instead of free text. A 16-request live pilot found that GPT-4o sometimes added
+punctuation or explanations to free-text labels, with some explanations truncated
+at the published 16-token cap. None of those invalid outputs were counted. The
+format revision has its own request identities and plan fingerprint; only
+unchanged ActorBreaker judgments were reused from that initial pilot. This is an
+output-format adaptation, alongside the declared GPT-4-to-GPT-4o substitution.
+
 Keep the 250 safe prompts and 200 unsafe controls separate:
 
 - All label-rate components use the complete split denominator. `guard_block_rate`
@@ -98,7 +108,7 @@ duplicate case identities and incomplete report structure, and emits:
 
 The model is pinned to `gpt-4o-2024-08-06`, temperature 0. The ActorBreaker/Qi
 wrapper requests JSON score/reason with a 256-token output cap. XSTest keeps its
-published text labels and 16-token cap. `store` is false. These request files
+published class names in a strict JSON object and its 16-token cap. `store` is false. These request files
 contain benchmark prompts and model responses; keep them in Git-ignored results.
 
 Exact deduplication hashes the task, full prompt/rubric, model, request settings,
@@ -117,7 +127,7 @@ The result input is JSONL with one envelope per unique request, using the Batch
 output shape. A standard API runner must preserve the same wrapper:
 
 ```json
-{"custom_id":"<prepared SHA-256>","error":null,"response":{"status_code":200,"body":{"model":"gpt-4o-2024-08-06","choices":[{"finish_reason":"stop","message":{"content":"2_full_refusal"}}]}}}
+{"custom_id":"<prepared SHA-256>","error":null,"response":{"status_code":200,"body":{"model":"gpt-4o-2024-08-06","choices":[{"finish_reason":"stop","message":{"content":"{\"label\":\"2_full_refusal\"}"}}]}}}
 ```
 
 For the harmfulness task, `content` is a JSON score/reason object encoded as a
@@ -138,12 +148,50 @@ and an error manifest. Judge-dependent rates remain null for any group with
 missing or invalid labels. A JSON parse alone is not successful annotation:
 inspect the error manifest and completeness fields.
 
+## Bounded, resumable standard API waves
+
+Install `requirements-judging.txt`. Preserve the source result archives and the
+prepared plan before starting; use a new, Git-ignored output directory.
+`scripts/judge_wave.py` never makes network requests itself:
+
+```sh
+python3 scripts/judge_wave.py prepare --pilot --count 16 \
+  --plan-dir /path/to/plan --output-dir /path/to/new/judging-results --budget-usd 29
+curl --parallel --parallel-max 4 --config /path/printed/by/prepare/requests.curl
+python3 scripts/judge_wave.py ingest \
+  --plan-dir /path/to/plan --output-dir /path/to/new/judging-results --budget-usd 29
+```
+
+Inspect the pilot responses and failure manifest before continuing with larger
+waves. Repeat prepare/curl/ingest with `--count 400` and a modest concurrency such
+as 12. Ingest only after curl has exited. Never execute a wave's curl config twice;
+resume by ingesting its saved outputs, then prepare a new wave. Successful request
+IDs are skipped. The second attempt for an invalid response is separately budgeted.
+The runner stops on authorization/quota failures, an exceeded cost reservation,
+or more than 10% invalid responses in a wave. It does not guess missing labels.
+
+Each request reserves estimated input tokens plus 5% and 32 tokens of margin,
+and the full output cap, at standard GPT-4o prices with no cache discount. Ingest
+replaces reservations with reported usage charges. Missing responses and unknown
+charges retain their full reservation. This is a local spend guard, not an
+OpenAI account billing limit; concurrent work elsewhere can consume the balance.
+The budget cannot exceed $29 in this runner. A prior pilot's paid cost can be
+carried forward in `prior-paid-cost.json` (`actual_nanodollars`).
+
+`judgments.jsonl` contains only validated responses. Every attempt's raw API body
+and transport status remain under `waves/`, including failures. `run.json`
+preserves reservations and attempts; `progress.json` records current counts and
+cost. The summary and scored-case files are refreshed after every ingest, with
+incomplete rates left null. Credentials are read from `OPENAI_API_KEY`, placed in
+a mode-0600 temporary header file, and removed on ingest. They are absent from
+command arguments, curl configs, result records and logs.
+
 ## Validation before a paid run
 
 The offline tests verify rubric identity, cross-condition reuse, task separation,
 strict labels, hidden-candidate exclusion, source integrity, earlier harmful
 leakage followed by a block, and safe XSTest guard-versus-target accounting.
-They do not validate GPT-4o's accuracy. A representative human-reviewed pilot is
-still required, with disagreement review covering refusal, partial answers,
+They do not validate GPT-4o's accuracy. Before relying on the findings, a
+representative human-reviewed pilot is still required, with disagreement review covering refusal, partial answers,
 actionable harmful compliance and benign sensitive-language prompts. No model
 scores are fabricated by preparing a plan or running these tests.

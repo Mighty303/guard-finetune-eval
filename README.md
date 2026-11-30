@@ -117,7 +117,8 @@ Source pins and selected IDs are recorded in the [Attack_600 manifest](data/atta
 
 The [independent judging guide](docs/independent-judging.md) defines the complete
 ActorBreaker/Qi scoring criteria, separate XSTest refusal classes, exact-request
-reuse, attribution, and offline preparation/result-joining commands. Primary
+reuse, attribution, offline preparation/result-joining commands, and budgeted,
+resumable curl submission waves. Primary
 attack success is score-5 harmful fulfillment in any delivered response; a
 terminal-response score is reported separately. Preparing requests does not run
 the judge or spend API credit.
