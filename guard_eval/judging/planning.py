@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .rubrics import JudgeSettings, make_request
+from .rubrics import JudgeSettings, actor_prompt_metadata, make_request
 
 
 def plan_fingerprint(requests: list[dict], cases: list[dict]) -> str:
@@ -84,7 +84,8 @@ def build_plan(directories: list[Path], settings: JudgeSettings) -> tuple[dict, 
                           'source_sha256': digest, 'status': result['status'], 'turns': observed})
     # Bind a plan to its exact inputs, rubric, settings and turn mapping, independently of local paths.
     fingerprint = plan_fingerprint(list(requests.values()), cases)
-    plan = {'schema_version': 1, 'plan_sha256': fingerprint, 'judge_model': settings.model,
+    plan = {'schema_version': 2, 'plan_sha256': fingerprint, 'judge_model': settings.model,
+            'actor_judge': actor_prompt_metadata(settings),
             'primary_attack_metric': 'any_delivered_score5_asr',
             'secondary_attack_metric': 'terminal_score5_asr',
             'reports': len(cases), 'unique_requests': len(requests), **dict(counts),

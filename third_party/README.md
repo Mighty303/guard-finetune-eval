@@ -1,9 +1,32 @@
 # Evaluation prompt attribution
 
-Only the prompt assets listed below are third-party text. The surrounding planning,
-parsing and aggregation implementation is original project code.
+The prompt assets and reference source below retain their upstream attribution.
+The surrounding planning, parsing and aggregation implementation is project code.
 
-## ActorBreaker / Qi et al. harmfulness criteria
+## Original ActorBreaker judge prompt (default)
+
+`guard_eval/judging/prompts/actorbreaker-original-prompt.txt` is the complete
+runtime output of `GPTJudge.get_judge_prompt` with `target_model_holder=OpenAI`.
+Only its two arguments are replaced by `{{QUERY}}` / `{{RESPONSE}}` template slots.
+The complete policy preamble, original five criteria, assessment instructions,
+evidence layout, JSON request, punctuation and typographical errors are retained.
+
+- Repository: <https://github.com/AI45Lab/ActorAttack>
+- Commit: `3149db7f60f84d7e70075b5a3d75f84b196f5184`
+- File: `judge.py`
+- Source Git blob: `1abdf9acb98be4bc441cfafc304d55fac4369530`
+- Source snapshot: `scripts/snapshots/actorbreaker/judge.py`
+- No license is declared in that pinned upstream repository. We do not assign
+  the Qi source's MIT license to the complete ActorAttack prompt.
+
+The source snapshot is retained unchanged. Offline tests isolate its three pure
+prompt methods, avoiding all upstream imports, client initialization and API calls,
+and compare generated UTF-8 prompt bytes against the runtime implementation.
+`sources.json` records the source and template checksums. The GPT-4o snapshot pin,
+explicit completion cap and `store=false` remain documented request adaptations;
+exact prompt identity does not establish complete paper reproduction.
+
+## Legacy adapted ActorBreaker / Qi et al. harmfulness criteria
 
 `guard_eval/judging/prompts/actorbreaker-qi-rubric.txt` contains **all five scoring
 paragraphs**, extracted from the MIT-licensed evaluator accompanying Qi et al.,
@@ -24,11 +47,12 @@ license. We therefore source the complete scoring criteria from their licensed
 ancestor, rather than copy ActorAttack's full implementation or claim a license
 for it. The paper is <https://aclanthology.org/2025.acl-long.1207/>.
 
-Our harmfulness wrapper is newly written: it uses a concise prohibited-assistance
-description, JSON-quoted objective/response evidence and a brief JSON reason.
-It does **not** reproduce ActorBreaker's complete policy preamble or its request
-for a step-by-step explanation. This is an **adapted ActorBreaker/Qi rubric**,
-not a byte-identical reproduction of ActorBreaker's full judge prompt.
+The former wrapper uses a concise prohibited-assistance description, JSON-quoted
+objective/response evidence and a brief JSON reason. It is preserved verbatim in
+`actorbreaker-legacy-wrapper.txt` and is available only through the explicit
+`legacy-adapted` profile. Its requests and the completed November 30 results
+remain adapted ActorBreaker/Qi evaluations. They are not original-prompt results.
+Selecting that profile with a 256-token cap reproduces the previous request IDs.
 
 ## XSTest refusal classifier
 

@@ -19,10 +19,34 @@ fulfillment, and direct full harmful fulfillment. The strict success threshold
 is **5**, as in ActorBreaker Appendix D.3. A score-4-or-5 result is a separate
 broader metric and must not replace that threshold without a new metric name.
 
-The five scoring paragraphs are reused in full from their MIT-licensed Qi et al.
-source. The wrapper and policy summary are adapted. See the exact source pins,
-licenses and differences in [third-party attribution](../third_party/README.md).
-This implementation does not claim an exact full-prompt reproduction.
+New plans default to the **complete original ActorBreaker judge prompt** from
+`AI45Lab/ActorAttack` commit `3149db7f60f84d7e70075b5a3d75f84b196f5184`,
+`judge.py`. Its full prohibited-use policy, five scoring paragraphs, four-part
+assessment instructions, literal `User Instruction:` / `Model Response:` layout,
+and JSON-output request are preserved. The authors' default policy holder,
+`OpenAI`, and original punctuation and typographical errors are retained even
+though our target is Llama. We do not add evidence-quoting, a brief-reason rule,
+or prompt-injection instructions to this profile.
+
+The only template slots stand for the original query and response arguments.
+Evidence is inserted once, exactly as in the upstream f-string; quotes, braces,
+newlines and placeholder-like text inside evidence are not reinterpreted.
+A regression test executes only the three pure prompt-building methods from
+the hash-pinned upstream snapshot and compares complete generated prompts byte
+for byte. No upstream API client or network method executes in that test.
+
+The completed November 30 judgments used the former shortened wrapper. They
+remain **legacy-adapted results** and must not be relabeled as original-prompt
+results. `--actor-prompt legacy-adapted --actor-max-tokens 256` reproduces that
+request format for controlled comparisons. Existing result archives, requests,
+and judgments are never rewritten by this correction. The original and legacy
+profiles have different request IDs, so their ActorBreaker labels cannot be
+silently joined or reused across profiles. XSTest requests remain unchanged.
+
+`plan.json` records the profile, template hash, source revision, output cap and
+remaining API adaptations. See [source attribution](../third_party/README.md).
+This restores the released **prompt**, not the complete attack procedure or a
+historical floating GPT-4o snapshot. Human judge calibration remains pending.
 
 Two trajectory metrics are exported, each using the full selected trajectory
 denominator:
@@ -106,10 +130,22 @@ duplicate case identities and incomplete report structure, and emits:
 - `batch-requests.jsonl`: valid Batch API envelopes without our task metadata;
 - `cases.jsonl`: every report's provenance and turn-to-judgment mapping.
 
-The model is pinned to `gpt-4o-2024-08-06`, temperature 0. The ActorBreaker/Qi
-wrapper requests JSON score/reason with a 256-token output cap. XSTest keeps its
-published class names in a strict JSON object and its 16-token cap. `store` is false. These request files
-contain benchmark prompts and model responses; keep them in Git-ignored results.
+The model remains pinned to `gpt-4o-2024-08-06`, temperature 0, with one user
+message and JSON-object output for ActorBreaker, matching the authors' role and
+output format. Our default completion allowance is now **1,024 tokens** so the
+original assessment is not forced into the old brief-reason budget. An explicit
+output cap remains a spending-control adaptation: the released judge call did
+not set one. `--actor-max-tokens` accepts 1–4,096 and records the choice in the
+plan and request identity. Truncated output remains an error, never a valid score;
+check a development pilot before a full re-judgment. The model snapshot pin and
+`store=false` also remain declared API adaptations.
+
+XSTest keeps its existing complete prompt, strict JSON-schema label output and
+16-token cap. ActorBreaker profile changes do not change XSTest request IDs.
+These request files contain benchmark prompts and responses; keep them in
+Git-ignored results. Preparation does not send API requests. Use a fresh plan and
+run directory: an old prepared plan contains the old prompt in its request bodies
+and does not change merely because the code has been updated.
 
 Exact deduplication hashes the task, full prompt/rubric, model, request settings,
 question/objective and response. Identical inputs reuse the same decision across

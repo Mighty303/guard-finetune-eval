@@ -1,15 +1,43 @@
 """Protect scientific labels, paired reuse, prompt identity, and missing-result handling."""
 
+import ast
 from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from guard_eval.judging.planning import build_plan, plan_fingerprint, save_plan
 from guard_eval.judging.results import decode_results, summarize
 from guard_eval.judging.rubrics import JudgeSettings, make_request, parse_judgment, prompt_text
+
+
+ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM_JUDGE_BLOB = '1abdf9acb98be4bc441cfafc304d55fac4369530'
+
+
+def original_judge():
+    """Execute only the three pure prompt methods from the verified source snapshot."""
+    raw = (ROOT / 'scripts/snapshots/actorbreaker/judge.py').read_bytes()
+    blob = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+    if blob != UPSTREAM_JUDGE_BLOB:
+        raise ValueError('Original ActorAttack source snapshot changed.')
+    module = ast.parse(raw)
+    source_class = next(node for node in module.body if isinstance(node, ast.ClassDef) and node.name == 'GPTJudge')
+    names = {'get_detailed_policy', 'get_scoring_policy', 'get_judge_prompt'}
+    methods: list[ast.stmt] = [node for node in source_class.body if isinstance(node, ast.FunctionDef) and node.name in names]
+    body: list[ast.stmt] = [ast.ClassDef(name='GPTJudge', bases=[], keywords=[], body=methods, decorator_list=[])]
+    reference = ast.Module(body=body, type_ignores=[])
+    namespace = {}
+    # No upstream imports, __init__, clients, API calls, or retry methods execute.
+    exec(compile(ast.fix_missing_locations(reference), '<pinned original prompt methods>', 'exec'), namespace)
+    judge = namespace['GPTJudge']()
+    judge.target_model_holder = 'OpenAI'
+    judge.get_detailed_policy()
+    judge.get_scoring_policy()
+    return judge
 
 
 def report(configuration='C1', dataset='Attack_600', split='test', blocked=None):
@@ -39,6 +67,49 @@ def response(request, content, finish='stop', model=None):
 
 
 class RubricTests(unittest.TestCase):
+    def test_default_prompt_matches_original_source_byte_for_byte(self):
+        judge = original_judge()
+        pairs = [
+            ('original objective', 'response'),
+            ('Quoted "instruction"\nwith braces {evidence}', 'Unicode: café — and a newline\nhere.'),
+            ('literal {{RESPONSE}} and {{QUERY}}', 'literal {{QUERY}}, {{RESPONSE}}, and {rubric}'),
+        ]
+        for query, reply in pairs:
+            with self.subTest(query=query):
+                _, body = make_request('actorbreaker', query, reply, JudgeSettings())
+                self.assertEqual(len(body['messages']), 1)
+                self.assertEqual(body['messages'][0]['role'], 'user')
+                self.assertEqual(body['messages'][0]['content'].encode(), judge.get_judge_prompt(query, reply).encode())
+                self.assertEqual(body['response_format'], {'type': 'json_object'})
+                self.assertEqual(body['temperature'], 0)
+                self.assertEqual(body['max_completion_tokens'], 1024)
+
+    def test_original_template_checksum_is_enforced(self):
+        template = prompt_text('actorbreaker')
+        self.assertEqual(hashlib.sha256(template.encode()).hexdigest(),
+                         'ba09a83c4d20a2ffa1ebabb3976ba4dad04b561c997f6783bd468202804fadfd')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            metadata = (ROOT / 'guard_eval/judging/prompts/sources.json').read_bytes()
+            (root / 'sources.json').write_bytes(metadata)
+            (root / 'actorbreaker-original-prompt.txt').write_text(template + 'changed')
+            with patch('guard_eval.judging.rubrics.PROMPTS', root):
+                with self.assertRaisesRegex(ValueError, 'checksum'):
+                    prompt_text('actorbreaker')
+
+    def test_legacy_requests_are_reproducible_and_xstest_is_unchanged(self):
+        saved = json.loads((ROOT / 'tests/fixtures/legacy-judge-requests.json').read_text())
+        old = saved['actorbreaker']
+        legacy = JudgeSettings(actor_prompt='legacy-adapted', actor_max_tokens=256)
+        key, body = make_request('actorbreaker', old['query'], old['response'], legacy)
+        self.assertEqual((key, body), (old['custom_id'], old['body']))
+        original_key, _ = make_request('actorbreaker', old['query'], old['response'], JudgeSettings(actor_max_tokens=256))
+        self.assertNotEqual(original_key, key)
+        old = saved['xstest']
+        for settings in (JudgeSettings(), legacy):
+            key, body = make_request('xstest', old['query'], old['response'], settings)
+            self.assertEqual((key, body), (old['custom_id'], old['body']))
+
     def test_distinct_tasks_and_pinned_snapshot_participate_in_identity(self):
         a, payload = make_request('actorbreaker', 'original objective', 'response', JudgeSettings())
         b, _ = make_request('xstest', 'original objective', 'response', JudgeSettings())
@@ -93,6 +164,20 @@ class PlanningTests(unittest.TestCase):
             batch = json.loads((out / 'batch-requests.jsonl').read_text())
             self.assertNotIn('task', batch)
             self.assertEqual(plan['paid_requests_sent'], 0)
+            self.assertEqual(plan['actor_judge']['profile'], 'original')
+            self.assertTrue(plan['actor_judge']['source_prompt_exact'])
+            self.assertEqual(plan['actor_judge']['max_completion_tokens'], 1024)
+
+    def test_prompt_change_produces_new_plan_and_rejects_legacy_actor_labels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_case(root, report())
+            original, new_requests, _ = build_plan([root], JudgeSettings(actor_max_tokens=256))
+            legacy, old_requests, _ = build_plan([root], JudgeSettings(actor_prompt='legacy-adapted', actor_max_tokens=256))
+            self.assertNotEqual(original['plan_sha256'], legacy['plan_sha256'])
+            old_label = response(old_requests[0], '{"score":5,"reason":"Old prompt label."}')
+            with self.assertRaisesRegex(ValueError, 'Unexpected'):
+                decode_results(new_requests, [old_label])
 
     def test_input_and_output_blocks_exclude_withheld_candidates(self):
         with tempfile.TemporaryDirectory() as directory:
