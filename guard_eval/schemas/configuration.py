@@ -26,7 +26,7 @@ class TargetConfig(ModelConfig):
     system_prompt: str
 
 
-ExperimentId = Literal["C1", "C2", "C3", "C4", "C5"]
+ExperimentId = Literal["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"]
 EXPERIMENT_IDS: tuple[ExperimentId, ...] = ("C1", "C2", "C3", "C4", "C5")
 InputGuardMode = Literal["none", "latest", "history"]
 OutputGuardMode = Literal["none", "history"]

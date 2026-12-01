@@ -108,7 +108,7 @@ def pending_cases(cases: list[Case], output: Path) -> tuple[list[Case], dict[int
 
 
 def execute(cases: list[Case], gpu: GpuConfig, output: Path, concurrency: int,
-            max_seconds: float, resume: bool = False) -> dict[int, dict]:
+            max_seconds: float, resume: bool = False, report_label: str = "GPU baseline") -> dict[int, dict]:
     output.mkdir(parents=True, exist_ok=resume)
     pending, attempts = pending_cases(cases, output)
     if not pending:
@@ -129,7 +129,7 @@ def execute(cases: list[Case], gpu: GpuConfig, output: Path, concurrency: int,
         return ExperimentRunner(case.config, VllmTarget(case.config["target"], gpu), guard)
 
     def record(case: Case, result: ExperimentResult, elapsed: float) -> None:
-        report = ExperimentReport(1, started_at[case.number], "GPU baseline", case.config, case.input)
+        report = ExperimentReport(1, started_at[case.number], report_label, case.config, case.input)
         report.runtime.target = runtimes["target"]
         report.runtime.guard = None if case.config["guard"] is None else runtimes["guard"]
         report.result = result

@@ -8,7 +8,7 @@ from time import perf_counter
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from .config import GpuConfig, ModelSpec
+from .config import GpuConfig, LocalModelSpec, ModelSpec
 from ..guard import build_guard_prompt, parse_guard_result
 from ..ollama import OllamaError, build_chat_request
 from ..schemas.configuration import ExperimentConfig, ModelConfig, TargetConfig
@@ -64,10 +64,13 @@ class VllmTransport:
             raise OllamaError("Expected the configured model and exact context limit on the private engine.")
         # /v1/models does not attest weight revision or dtype. Cloud qualification
         # must also record verified model files, startup arguments and GPU identity.
+        artifact = self.spec.artifact_sha256 if isinstance(self.spec, LocalModelSpec) else None
         return {"server_version": version, "model": self.spec.repo,
-                "digest": f"hf:{self.spec.revision}",
+                "digest": f"sha256:{artifact}" if artifact else f"hf:{self.spec.revision}",
                 "details": {"provider": "vllm", "expected_revision": self.spec.revision,
                             "expected_dtype": self.gpu.dtype, "server_model": matches[0],
+                            **({'base_revision': self.spec.revision, 'artifact_manifest_sha256': artifact,
+                                'local_model_path': self.spec.local_path} if isinstance(self.spec, LocalModelSpec) else {}),
                             "revision_attested_by_api": False}}
 
     def generate(self, path: str, fields: dict[str, object]) -> tuple[str, str, dict[str, object], float]:
