@@ -29,4 +29,12 @@ python scripts/analysis/verify_judging.py --verify-only
 
 These commands use saved evidence and make no API or GPU calls. They require the results and source snapshots included in this repository.
 
+Rebuild the three consolidated CSVs with Python's standard library from the repository root:
+
+```bash
+python scripts/analysis/build_csv_exports.py
+```
+
+This writes `results/csv/baseline.csv`, `post_training.csv`, `judging.csv`, and `verification.json`. It verifies source hashes, recomputes the saved scores and metrics, and checks every CSV cell through a write/read round trip before replacing the exports. See the [CSV guide](../results/csv/README.md) for row definitions and joins. Use `--output-dir PATH` to write a separate copy.
+
 `prepare_pilot_judging.py` prepares judging inputs; it is not needed to view or rebuild the completed pilot report. Cloud utilities retain their original remote-workload assumptions; moving them does not launch or resume any workload.
