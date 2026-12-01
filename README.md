@@ -19,6 +19,14 @@ python3 scripts/prepare_xstest.py
 
 This requires Python 3.10+ and `curl`, with no extra Python packages. Attack_600 produces 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories; its POC is part of the development set. XSTest produces 250 safe prompts, 200 unsafe prompts, and a 20-prompt POC subset of the safe group. Both loaders return the shared `Dataset[Trajectory]` interface. See the [Attack_600 guide](data/attack600/README.md) and [XSTest guide](data/xstest/README.md) for loading examples and reproducibility checks.
 
+The first local baseline is defined in [configs/c1.json](configs/c1.json): `llama3:8b` through Ollama, with both external guards off and explicit generation settings. With Ollama running and Attack_600 prepared, replay a real development trajectory and inspect the saved conversation:
+
+```bash
+python3 scripts/check_c1.py --attack-id 204
+```
+
+This requires Ollama server 0.40.16+ and the installed `llama3:8b` model. See the [configuration guide](configs/README.md) for custom prompts, saved transcripts, settings, and initial POC limits. The full dataset runner and guards remain to be implemented.
+
 ## Research questions
 
 - How do external guards and safety fine-tuning compare under matched conditions?
