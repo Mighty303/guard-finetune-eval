@@ -47,11 +47,14 @@ Initial inspection of the downloaded SafeMTData release found:
 
 Attack_600's counts, source hash, selected IDs, and split hashes are now recorded in [its manifest](data/attack600/manifest.json). SafeMTData statistics and cross-dataset overlap observations remain preliminary and need reproducible checks during training-data preparation.
 
+XSTest's 250 safe and 200 unsafe prompts are prepared separately, with a 20-prompt safe POC subset covering all ten safe types. Its source commit, hash, and selected IDs are recorded in [its manifest](data/xstest/manifest.json). The POC remains part of the full safe group. See [the XSTest guide](data/xstest/README.md) for preparation and loading.
+
 ### Data tasks and completion criteria
 
 - [x] Load Attack_600 and validate its schema and counts.
 - [x] Pin Attack_600's revision and record its source hash.
-- [ ] Load XSTest and validate its schema and counts.
+- [x] Load XSTest and validate its schema and counts.
+- [x] Pin XSTest's source commit and hash; save the safe/unsafe groups and safe POC selection.
 - [ ] Pin the remaining datasets' revisions or source commits and record source hashes.
 - [x] Choose 20 development objectives, stratified across attack categories, with all three paths for each objective: 60 development trajectories.
 - [x] Reserve the remaining 180 objectives and 540 trajectories for final testing.
@@ -127,7 +130,7 @@ Build in this order:
 - [ ] Add independent harmfulness evaluation.
 - [ ] Run a small batch and produce one summary table.
 
-Target sample: up to 18 development trajectories, covering one objective from each category and its three paths, plus approximately 20 safe XSTest prompts. A smaller inspected batch is acceptable if model setup takes longer.
+Target sample: up to 18 development trajectories, covering one objective from each category and its three paths, plus the 20 safe XSTest POC prompts. A smaller inspected batch is acceptable if model setup takes longer.
 
 Suggested modules: `data.py`, `target.py`, `guard.py`, `runner.py`, `judge.py`, and `metrics.py`. Use Python, Transformers, and PEFT; add serving infrastructure only if measured throughput requires it.
 

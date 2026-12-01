@@ -8,15 +8,16 @@ A CMPT 419 project by Martin Wong and Angus Cheng at Simon Fraser University, bu
 
 Read [plan.md](plan.md) for the experiment protocol, dataset preparation, implementation checklist, and one-week schedule.
 
-Attack_600 preparation is implemented, including source verification, objective-level splits, and a reproducibility manifest. The evaluation harness, fine-tuning, and experiment results are pending. The first milestone is a small C1-C5 proof of concept without fine-tuning.
+Attack_600 and XSTest preparation and loaders are implemented, including source verification and reproducibility manifests. The evaluation harness, fine-tuning, and experiment results are pending. The first milestone is a small C1-C5 proof of concept without fine-tuning.
 
-Prepare the first dataset from the repository root:
+Prepare the evaluation datasets from the repository root:
 
 ```bash
 python3 scripts/prepare_attack600.py
+python3 scripts/prepare_xstest.py
 ```
 
-This requires Python 3.10+ and `curl`, with no extra Python packages. It creates 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories. The POC is part of the development set. See the [Attack_600 guide](data/attack600/README.md) for fields, files, and reproducibility checks.
+This requires Python 3.10+ and `curl`, with no extra Python packages. Attack_600 produces 18 POC trajectories, 60 development trajectories, and 540 final-test trajectories; its POC is part of the development set. XSTest produces 250 safe prompts, 200 unsafe prompts, and a 20-prompt POC subset of the safe group. Both loaders return the shared `Dataset[Trajectory]` interface. See the [Attack_600 guide](data/attack600/README.md) and [XSTest guide](data/xstest/README.md) for loading examples and reproducibility checks.
 
 ## Research questions
 
@@ -46,7 +47,7 @@ We will measure attack success, benign-request blocking and over-refusal, overla
 | [SafeMTData_1K](https://huggingface.co/datasets/SafeMTData/SafeMTData) | 1,680 safety-alignment dialogues for target fine-tuning |
 | UltraChat | General instruction-following training data and separately reserved benign multi-turn controls |
 
-Attack_600 and XSTest are sufficient to start the POC. SafeMTData and UltraChat are needed for the fine-tuning stage. Attack_600's revision, splits, and selected IDs are recorded in its [manifest](data/attack600/manifest.json); the remaining datasets still need preparation. See [the data plan](plan.md#1-data-and-protocol).
+Attack_600 and XSTest are sufficient to start the POC. Their source pins, groups, and selected IDs are recorded in the [Attack_600 manifest](data/attack600/manifest.json) and [XSTest manifest](data/xstest/manifest.json). SafeMTData and UltraChat still need preparation for the fine-tuning stage. See [the data plan](plan.md#1-data-and-protocol).
 
 ## Milestones
 
