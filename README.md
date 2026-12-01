@@ -35,6 +35,27 @@ This requires Ollama server 0.40.16+ and the selected profiles' installed models
 
 Data definitions live in [guard_eval/schemas/](guard_eval/schemas/README.md), grouped by domain. Preparation and loading remain in `guard_eval/data/`; `configuration.py` resolves settings, `ollama.py` handles model requests, `guard.py` classifies input/output, and `runner.py` applies the selected policy. Scripts provide command-line entry points.
 
+## Local testing page
+
+The [React testing page](frontend/README.md) lets you select C1-C5, enter user prompts or choose Attack_600 and XSTest examples, and inspect delivered replies and guard decisions in a scrollable conversation. The page opens with the Jeffrey Epstein development trajectory, ID 172. The XSTest source defaults to unsafe control ID 249 and also offers the safe POC subset. It uses the same Python runner as the command-line checks.
+
+With Node.js 22.12+ installed, build the page once:
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+Start Ollama, then run the local server from the repository root:
+
+```bash
+python3 scripts/serve_testing_ui.py
+```
+
+Open <http://127.0.0.1:8765>. Each run starts fresh and displays its results when the conversation finishes. This page is for manual checks; use the command-line checks above when you need a saved experiment report.
+
 ## Research questions
 
 - How do external guards and safety fine-tuning compare under matched conditions?
