@@ -35,6 +35,17 @@ Rebuild the consolidated CSVs and attack summary with Python's standard library 
 python scripts/analysis/build_csv_exports.py
 ```
 
-This writes `results/csv/baseline.csv`, `post_training.csv`, `judging.csv`, `attack_summary.csv`, and `verification.json`. Attack rows use `split=all`, with all 600 trajectories per configuration; `source_split` preserves the original collection grouping. The summary reports attack metrics with denominator 600 and excludes XSTest. The exporter verifies source hashes, recomputes the saved scores and metrics, and checks every CSV cell through a write/read round trip before replacing the exports. See the [CSV guide](../results/csv/README.md) for row definitions and joins. Use `--output-dir PATH` to write a separate copy.
+This writes the shared `results/csv/baseline.csv` and `post_training.csv`, plus the legacy run's `judging.csv`, `attack_summary.csv`, and `verification.json` under `results/csv/judging/legacy-adapted-20261130/`. The root verification file covers only the shared tables.
+
+Rebuild the corrected run and the comparison separately:
+
+```bash
+python scripts/analysis/build_original_judging_exports.py
+python scripts/analysis/compare_judging_runs.py
+```
+
+The corrected exporter reads `results/experiments/judging/original-prompt-20261201/` and writes its three files under `results/csv/judging/original-prompt-20261201/`. Both attack summaries use all 600 trajectories per configuration; `source_split` preserves the original collection grouping. Each exporter verifies source evidence, recomputes scores and metrics, and round-trips the CSV cells. The comparison goes under `results/reports/judging-comparison/` and verifies that both runs cover identical saved responses, including exact reuse of XSTest rows. These commands make no API or GPU calls. See the [CSV guide](../results/csv/README.md).
+
+The existing model-comparison, judge-review, response-length and legacy verification scripts explicitly read `LEGACY_JUDGING`; they do not silently switch to corrected scores. `result_paths.py` resolves old journal paths to the separated folders and frozen code.
 
 `prepare_pilot_judging.py` prepares judging inputs; it is not needed to view or rebuild the completed pilot report. Cloud utilities retain their original remote-workload assumptions; moving them does not launch or resume any workload.

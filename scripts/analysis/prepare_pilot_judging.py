@@ -6,7 +6,7 @@ import json
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import RESULTS, SNAPSHOTS
+from result_paths import LEGACY_JUDGING, RESULTS, SNAPSHOTS
 
 sys.path.insert(0, str(SNAPSHOTS / "response-length"))
 from guard_eval.judging.planning import build_plan, save_plan
@@ -15,7 +15,7 @@ from guard_eval.judging.results import decode_results
 
 ROOT = RESULTS / "validation/response-length"
 
-prior = ROOT.parents[1] / "experiments/judging"
+prior = LEGACY_JUDGING
 plan, requests, cases = build_plan(
     [ROOT / "recovered/outputs/cases-1024"], JudgeSettings()
 )
