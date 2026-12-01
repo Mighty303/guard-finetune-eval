@@ -28,7 +28,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, help="Save JSON here; an existing file is never overwritten.")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
-    output = args.output or ROOT / "results/c1" / f'{started.strftime("%Y%m%dT%H%M%S.%fZ")}.json'
+    output = args.output or ROOT / "results/experiments/local-checks/c1" / f'{started.strftime("%Y%m%dT%H%M%S.%fZ")}.json'
     try:
         config = load_c1_config(args.config)
         client = OllamaClient(config["target"])

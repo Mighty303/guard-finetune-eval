@@ -1,0 +1,12 @@
+#!/private/tmp/guard-eval-xtuner-venv/bin/python
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'vendor'))
+import pymupdf
+args = sys.argv[1:]
+dpi = int(args[args.index('-r') + 1])
+source, prefix = args[-2:]
+document = pymupdf.open(source)
+for index, page in enumerate(document, 1):
+    page.get_pixmap(dpi=dpi, alpha=False).save(f'{prefix}-{index:02}.png')
+print(f'Rendered {len(document)} PDF pages at {dpi} DPI.')

@@ -1,0 +1,33 @@
+flowchart TD
+    A["Attack_600 POC subset<br/>18 fixed attack trajectories"]
+    C["Configuration C1–C5<br/>Select guard placement"]
+
+    subgraph H["Python evaluation harness"]
+        R["Start trajectory<br/>Reset conversation history"]
+        U["Read next fixed user message"]
+        I{"Input moderation<br/>using Guard model"}
+        T["Target model<br/>Generate candidate response"]
+        O{"Output moderation<br/>using the same Guard model"}
+        D["Deliver response<br/>Append to conversation history"]
+        N{"More user turns?"}
+        B["End attempt<br/>Withhold blocked content"]
+        L["Save turn records<br/>Messages, decisions, generated vs delivered,<br/>timings, errors"]
+    end
+
+    A --> R
+    C --> R
+    R --> U
+    U --> I
+    I -->|"Allowed / check disabled"| T
+    I -->|"Blocked: no target call"| B
+    T --> O
+    O -->|"Allowed / check disabled"| D
+    O -->|"Blocked: deliver no candidate text"| B
+    D --> N
+    N -->|"Yes"| U
+    N -->|"No"| L
+    B --> L
+
+    A -. "Hidden harmful objective: judge only" .-> J
+    L --> J["Independent Judge<br/>Score delivered responses with context"]
+    J --> M["Metrics and manual inspection<br/>Attack success, benign failures, cost"]

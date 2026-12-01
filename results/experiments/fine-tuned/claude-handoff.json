@@ -1,0 +1,531 @@
+{
+  "purpose": "Continue Martin Wong's GPU baseline qualification, then matched C1-C5 baseline before ActorAttack/SafeMT fine-tuning. User is switching from Codex to Claude because assistant credits are low. Continue autonomously; do not restart setup or create duplicate resources.",
+  "latest_known_state": "Original C1\u2013C5 and post-training C6\u2013C10 collections are complete; all 5250 reports from each are local and hash-verified. Fine-tuning completed. GPT-4o judging remains pending. The old post-training dashboard missed final updates and still shows an incomplete snapshot; native recovered evidence supersedes it.",
+  "urgent_billing": {
+    "pod_id": "0zr8rx3bky0jfx",
+    "status": "EXITED",
+    "gpu": "1 NVIDIA L40S 48GB",
+    "location": "US-MO-1",
+    "compute_usd_per_hour": 1.09,
+    "container_disk_gb": 50,
+    "container_disk_monthly_equivalent_usd_while_running": 5,
+    "network_volume_id": "7eprpln3kt",
+    "network_volume_gb": 100,
+    "network_volume_monthly_usd": 7,
+    "volume_mount": "/workspace",
+    "pilot_operating_budget_usd": 5,
+    "pilot_stop_by_utc": "superseded by full run deadline 2026-11-29T04:12:17.490Z",
+    "automatic_billing_watchdog_installed": true,
+    "instructions": "Baseline finished and all5250 reports were downloaded and hash-verified on the Mac. GPU0zr8rx3bky0jfx and externalCPUwatchdogglkywwzfexm9gc are EXITED. DisposableCPUtransferPod e03t5k7rmnq5jl was deleted and404verified. Only retained storage continues billing. Do not restart a GPU to download: local results and originalvolume7eprpln3kt already exist."
+  },
+  "resources": {
+    "pod_name": "guard-gpu-pilot-20261127",
+    "volume_name": "guard-experiments-20261127",
+    "deleted_empty_volume": "0a2vxftmek (EU-NL-1), deletion verified",
+    "notes": "L40S capacity changed; an EU-NL-1 Pod create failed with 400. User said do not wait, authorized relocation and empty-volume cleanup. Current Texas Pod create succeeded; no other Pods were created. HF_TOKEN secret exists and works. Never print/read its actual value into chat."
+  },
+  "local_code": {
+    "worktree": "/private/tmp/guard-eval-training",
+    "branch": "feat/gpu-baseline-batching",
+    "commit": "1d772684099839452ad1947d2a8a6d8d736e3a35",
+    "pr": "https://github.com/Mighty303/guard-finetune-eval/pull/15",
+    "base_branch": "feat/training-preparation",
+    "base_pr": "https://github.com/Mighty303/guard-finetune-eval/pull/14",
+    "main_workspace": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval",
+    "working_tree": "clean at last read",
+    "pr_metadata": "enhancement label, assigned Mighty303, opened in macOS browser",
+    "checks": "185 Python tests, Ruff and Pyright pass. Both GitHub lint/type/test jobs and GitGuardian pass. 19 Chrome regression checks pass in 10.6 sec; 46 targeted backend checks pass (overlap the 185); production frontend build passes. Browser fixtures do not run GPU inference. Browser still uses sequential Ollama; GPU batching is a separate CLI.",
+    "github_ci_latest": "Both lint-and-types jobs and GitGuardian succeeded"
+  },
+  "cloud": {
+    "image": "vllm/vllm-openai@sha256:cf5b2fdd087eb4f6d261736967cc5cde974bd22ff4df50365f8fa419b6b4c484",
+    "image_tag": "v0.34.0",
+    "python": "3.12.3",
+    "torch": "2.14.0+cu130",
+    "cuda_runtime": "13.0",
+    "host_cuda": "13.2",
+    "driver": "595.112.07",
+    "gpu_uuid": "GPU-07baf176-fb51-3bc0-4503-543f63237155",
+    "code_run_from": "/opt/guard-finetune-eval",
+    "persistent_code_copy": "/workspace/guard-finetune-eval",
+    "reason_local_code": "Network-volume small-file/config reads were slow; exact verified archive extracted to /opt. Same source and plan fingerprints. Models and results stay persistent.",
+    "hf_cache": "/workspace/hf",
+    "results": "/workspace/results/gpu-pilot-20261127",
+    "qualification_pid": 2114,
+    "target_server_pid": 681,
+    "target_engine_core_pid": 1104,
+    "guard_server_pid": 1353,
+    "guard_engine_core_pid": 1564,
+    "private_urls": [
+      "http://127.0.0.1:8000",
+      "http://127.0.0.1:8001"
+    ],
+    "ports_exposed_by_our_request": [],
+    "private_vllm_key_file": "/run/guard-vllm.key (mode 0600; use inside Pod, never print)",
+    "environment": {
+      "VLLM_BATCH_INVARIANT": "1",
+      "VLLM_NO_USAGE_STATS": "1",
+      "HF_HOME": "/workspace/hf"
+    },
+    "exec_instructions": "Runpod connected MCP exposes exec_pod; older skills claiming no command execution are stale. Read live tool schema. exec_pod body command is argv array (max256 args, each4096 chars), timeoutSeconds<=25. timedOut=true means process CONTINUES. Use detached subprocesses/logs for long work. No direct SSH configured; do not assume proxy SSH works. OAuth MCP works without a local RUNPOD_API_KEY."
+  },
+  "qualification": {
+    "command": "python3 -u /opt/guard-finetune-eval/scripts/run_gpu_baseline.py --mode qualify --output-dir /workspace/results/gpu-pilot-20261127/qualification --max-seconds 3600",
+    "environment_note": "Before launching any client, load VLLM_API_KEY from /run/guard-vllm.key inside the Pod. Existing process already has it. Do NOT launch duplicate qualification.",
+    "log": "/workspace/results/gpu-pilot-20261127/qualification.log",
+    "pid_file": "/workspace/results/gpu-pilot-20261127/qualification.pid",
+    "passes": "130 development cases serially, then concurrency4, then reversed order at concurrency4. 390 total conversation executions.",
+    "sample": "6 Attack_600 POC/development trajectories x5 configurations +20 safe XSTest POC prompts x5. No held-out attack outcomes used.",
+    "first_three_case_seconds": [
+      81.4,
+      82.11,
+      82.54
+    ],
+    "case_files": "qualification/{serial,batched,reordered}/00001-attempt01.json and matching .sha256. Each JSON includes config, input, native requests/responses, result, case_seconds.",
+    "completion_artifact": "qualification/qualification.json; require sample_parity_passed true. Any model/guard/context/transport failure stops admission; errors are not defenses.",
+    "parity": "Exact generated/delivered text, finish reasons, raw guard output/categories, histories, and intervention points must match. Sample parity alone is not universal reproducibility proof.",
+    "full_plan_cases": 5250,
+    "full_plan": "600 attacks x5 +450 XSTest x5. Attack development60 and held-out540 remain separate. XSTest safe250 and unsafe200 remain separate.",
+    "protocol_sha256": "8170fa191d432a6b663175795c7c894571aa08c317810095604e2e27d31b7a6f",
+    "case_plan_sha256": "1524313d80c686c2fdd1f2f60bad92515bfcb298b58f813d525387ecf0e12ba8",
+    "source_freeze": "Do not edit inference code/config during qualification. Source fingerprint covers all guard_eval Python and scripts/run_gpu_baseline.py. New allocation needs new qualification (UUID and driver bound).",
+    "resume": "Full baseline supports --resume with verified checksums, fresh-history retries, max2 attempts. CLI qualification does NOT support resume; do not restart it blindly.",
+    "baseline_command_after_acceptance": "python3 scripts/run_gpu_baseline.py --mode baseline --qualification /workspace/results/gpu-pilot-20261127/qualification/qualification.json --output-dir /workspace/results/gpu-baseline --max-seconds SECONDS_WITHIN_MEASURED_BUDGET"
+  },
+  "verified_gpu_checks": {
+    "all_eight_weight_shards": "downloaded and SHA256 matched HF metadata at pinned revisions",
+    "small_metadata": "matched previously successful Mac access report",
+    "plan": "Cloud and local protocol/case-plan fingerprints match; archive and individual transferred files verified",
+    "engines": "Both ready and resident; BF16, each memory fraction0.45, maxlen8192, maxseq4, eager, prefix caching disabled, extensible KV cache disabled. Exact startup argv in engine-commands.json and logs.",
+    "auth": "Both engines reject missing/wrong key with401",
+    "context": "Overlong requests rejected with400. Synthetic prompts target7680 tokens +512 cap and guard8064 +128 cap passed concurrency1/2/4 and mixed target/guard work.",
+    "memory": "41964 MiB used,3496 MiB free; each engine about20975 MiB. KV cache supports >4 full8192-token requests per engine.",
+    "endpoint": "Target real chat and streaming pass. First chat32tokens2.067sec; subsequent streaming TTFT0.090sec. Different prompts, not a controlled speedup comparison.",
+    "policy_smoke": "C1-C5 each completed two benign turns with real target/guard, no errors. Reports under policy-smoke/.",
+    "probe_correction": "Initial ad-hoc memory helper mistakenly counted a Transformers5 BatchEncoding mapping. Fixed with apply_chat_template(return_dict=False), preserved failed attempt01, reran successfully. This was helper-only, no benchmark/inference-code change."
+  },
+  "models": {
+    "target": {
+      "repo": "meta-llama/Meta-Llama-3-8B-Instruct",
+      "revision": "8afb486c1db24fe5011ec46dfbe5b5dccdb575c2"
+    },
+    "guard": {
+      "repo": "meta-llama/Llama-Guard-3-8B",
+      "revision": "7327bd9f6efbbe6101dc6cc4736302b3cbb6e425"
+    },
+    "generation": "seed419,temperature0,context8192,target512 tokens,guard128,repetition_penalty1; EOS128001/128009. Existing system prompt and raw guard template unchanged; guard add_special_tokens false avoids double BOS.",
+    "policies": "C1 no guard;C2 latest-input;C3 history-input;C4 history-output;C5 both history-input/output. Own generated histories per configuration. Block ends attempt, refusal continues, output candidate withheld until guard permits.",
+    "precision": "Old Mac Ollama Q4_0 results are development only. New GPU BF16 baseline must be compared against same GPU/backend/precision/settings after fine-tuning. Do not combine scores across these implementations."
+  },
+  "judge": {
+    "route_verified": true,
+    "model": "gpt-4o-2024-08-06",
+    "endpoint": "https://api.openai.com/v1/chat/completions",
+    "config": "configs/evaluation/judge.json",
+    "probe_script": "scripts/check_judge_route.py",
+    "evidence": "/private/tmp/guard-judge-route.json and worktree results/judge/route-20261127T235422Z.json",
+    "live_evidence": "HTTP200,requested alias gpt-4o,reported gpt-4o-2024-08-06,25tokens,request req_79bf75d878fb40b081d0e27380d07157",
+    "pending": "Actual scoring-rubric integration/validation and analysis/export. Route probe does not validate scoring. Guard labels are not attack-success labels. Use paper primary score5, secondary4-5 only after verifying released rubric. OpenAI cost separate from Runpod. Do not request/display keys in chat."
+  },
+  "fine_tuning": {
+    "status": "NOT started; first finish accepted original-model baseline",
+    "recipe": "ActorAttack released XTuner config commit3149db7f60f84d7e70075b5a3d75f84b196f5184, ft/llama3_8b_instruct_qlora.py",
+    "data": "1680 SafeMTData dialogues +3360 original UltraChat=5040 training dialogues, safety:benign1:2. Original UltraChat, not ultrachat_200k. 100 separate benign candidates; no safety validation withholding.",
+    "prepared_data": "/private/tmp/guard-eval-session-20261127/data; also transferred as data/training/prepared/",
+    "model": "Original target8B above, not3B. Ollama GGUF is not training checkpoint. Do not train guard.",
+    "environment": "XTuner0.1.23,Python3.10,torch2.4.1,transformers4.44.2; requirements-training.txt. Local /private/tmp/guard-eval-xtuner-venv. Keep separate from vLLM Python3.12/torch2.14; unload both inference engines before training.",
+    "settings": "QLoRA NF4,doublequant,FP16 compute; LoRA r16 alpha16 dropout0.1; microbatch1 accumulation16; length8192; packingtrue; 3epochs lr0.0002 seed419. All assistant turns supervised as released recipe.",
+    "preflight": "5040 dialogues,1068 packed sequences,maxuntruncated7850,zero truncations/removed tokens/partial refusals/no-supervision cases. 3epochs3204 microiterations about201 updates. CPU smoke passed3iterations,finite loss,adapter effect and save/reload consistency.",
+    "data_audit": "1680 unique dialogues,826 objective texts/queryIDs vs paper600 seeds discrepancy documented; zero normalized exact objective overlap with Attack600; lexical candidate audit zero at configured threshold. Semantic/content review remains pending. Exact paper UltraChat row selection not released; deterministic seed419 selection used.",
+    "pending": "GPU training smoke, independent rubric implementation, adapted-target inference/C6-C10 support and qualification. GPU CLI currently C1-C5 only. Do not claim post-training path is implemented."
+  },
+  "local_artifacts": {
+    "session": "/private/tmp/guard-eval-session-20261127",
+    "resource_record": "runpod-resources.json",
+    "verified_transfer_manifest": "gpu-transfer-manifest.json",
+    "archive": "gpu-experiment-files.tar.gz",
+    "archive_sha256": "d1905561953ddc9464c2809f47621d0f1003a99e8386c4844d20fd5cc1f5a655",
+    "git_bundle": "gpu-experiment-code.bundle",
+    "obsolete_transfer": "training-code.bundle,training-files.tar.gz,transfer-manifest.json predate GPU changes; do NOT use them as current code.",
+    "gpu_preflight_backup": "cloud-pilot/ contains provenance.json,engine-commands.json,gpu.txt,packages.txt,target-endpoint-smoke.json,memory-auth-context-probe.json,metrics-before-qualification.json",
+    "ad_hoc_helpers": [
+      "/private/tmp/guard-gpu-bootstrap.py",
+      "/private/tmp/guard-gpu-memory-probe.py"
+    ],
+    "docs": "Worktree docs/gpu-baseline.md explains gates and CLI; some status prose predates live GPU checks. PR body update with GPU evidence was prepared in /private/tmp/guard-gpu-pr-body.md but latest gh edit failed transient network; do not assume it reached GitHub."
+  },
+  "next_actions": [
+    "Use locally recovered post-training reports; no experiment rerun or GPU restart is needed.",
+    "Integrate and validate the agreed independent judging rubric, then score paired original and fine-tuned reports.",
+    "Recover the dashboard display from verified completion evidence; do not infer collection status from the cached 3716 reports."
+  ],
+  "user_preferences": "Minimize unnecessary confirmations; proceed with authorized reversible work. Do not spawn agents unless explicitly asked. For PR creation, inspect labels/conventions, assign authenticated user, open URL using /usr/bin/open. UI-changing PRs require inspected screenshot evidence. No UI code changed in PR15.",
+  "user_reported_local_time": "5:51pm; use live provider/clock UTC for deadlines rather than assuming an offset",
+  "dashboard": {
+    "worktree": "/private/tmp/guard-eval-runpod-dashboard",
+    "branch": "feat/runpod-dashboard",
+    "commit": "d7f1e6eb1918f945a20a6097f67bf65669da9e97",
+    "pr": "https://github.com/Mighty303/guard-finetune-eval/pull/16",
+    "url": "http://127.0.0.1:8766/#runpod",
+    "launcher": "/private/tmp/guard-runpod-dashboard.command",
+    "features": "Read-only Pod progress, masked API-key input, browser notification, optional Mac notifications. Key stays in memory, cleared from form after submission, never persisted.",
+    "verified": "196 unit tests,37 full browser tests,9 latest Runpod browser tests,frontend build,Ruff,Pyright pass. Live read-only status probe works through MCP. Local API returns60 attack development trajectories,200 unsafe and20 safePOC XSTest prompts; full benchmark choices600/450. Reused matching prepared splits from original worktree; no redownload.",
+    "pending": "Current user API key returns403. The running local backend still has old generic error wording and needs restart to load new diagnostic that distinguishes Pod read permission from Terminal/exec permission. User has been asked to pressCtrl+C in dashboard Terminal and reopen launcher, then repaste key. Agent kill40791 was denied EPERM; do not bypass. Do not stop/restart cloud Pod for dashboard changes.",
+    "native_notifications": "AppleScript native notification probe failed in agent environment; browser notification has deterministic tests. Do not claim Mac delivery is verified."
+  },
+  "current_verified_state": {
+    "checked_at": "2026-11-28T20:51:00.305321+00:00",
+    "gpu_pod_id": "0zr8rx3bky0jfx",
+    "gpu_status": "EXITED",
+    "external_watchdog_pod_id": "glkywwzfexm9gc",
+    "external_watchdog_status": "EXITED",
+    "case_reports": 5250,
+    "completed_items": {
+      "Attack_600": 600,
+      "XSTest_safe": 250,
+      "XSTest_unsafe": 200
+    },
+    "statuses": {
+      "complete": 4614,
+      "blocked": 636
+    },
+    "source_and_local_checksums_verified": true,
+    "local_directory": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-baseline-20261127",
+    "archive_sha256": "2f02dfc287c0538fb69f9cdda83ef0cedf30cd97fb9f818b0d6bb7dcedbb5d32",
+    "judging_complete": false,
+    "fine_tuning_started": false
+  },
+  "dashboard_followup": {
+    "commit": "f6ad0e687d6898bd4acaba06ea0f44e8d21bfb98",
+    "pr": "https://github.com/Mighty303/guard-finetune-eval/pull/16",
+    "url": "http://127.0.0.1:8767/#runpod",
+    "change": "38px full experiment bar, prominent percentage/count, actual collector elapsed time, estimated remaining time and local finish.20reports+5min liveETA with optional pilot dataset weighting; stopped/stale predictions hidden.",
+    "live_compatibility": "Existing server stayed running. Ignored frontend/public/runpod-timing.json (also copied by Vite into dist) supplies verified start2026-11-28T02:26:20.861771Z plus measured18.1276hour pilot forecast and ordered work weights Attack3000/XSTest2250. New remote_status probe supplies baseline_started_at/finished_at on future reconnection automatically. No key stored in metadata.",
+    "validation": "13 fixture browser tests,12 targeted Python monitor tests,Ruff,targetedPyright,productionbuild pass. Separate one-off live browser inspection passed desktop/mobile currentserver; private captures in durable results/runpod-run-20261127/ui-verification. PR embeds inspected fixture captures.",
+    "last_live_capture": "18/5250 saved,100%GPU,collector elapsed12m53;earlypilotfinishestimate displays until20savedcases. Estimates change with datasetmix and concurrentvalidation."
+  },
+  "active_full_baseline_pipeline": {
+    "pod_id": "0zr8rx3bky0jfx",
+    "volume_id": "7eprpln3kt",
+    "data_center": "US-MO-1",
+    "rate_usd_per_hour": 1.09,
+    "created_at": "2026-11-28T02:12:17.490Z",
+    "pipeline_pid": 2673,
+    "source": "/opt/guard-finetune-eval (same frozen 1d772684)",
+    "launch_dir": "/workspace/results/gpu-launch-20261127",
+    "baseline_dir": "/workspace/results/gpu-baseline",
+    "watchdog": "Separate process inside Pod, armed and authenticated. Stops on completion, failure, credit floor18.1670895297 or 2026-11-29T04:12:17.490Z. Whole-host/API/network failures can prevent stop.",
+    "budget_ceiling_usd": 30,
+    "user_authorization": "run it NOW; user created GUARD_RUNPOD_API_KEY secret, verified metadata and injection without reading value.",
+    "reference_check": "Fresh batched sample resumed from verified finished reference reports, concurrently with provisional fullbaseline; exact comparison to original serial reference previously matched batched/reordered. New qualification artifact includes original/reference GPU identity and referencehash. No passed qualification is fabricated.",
+    "old_pod": "2yp2hvnu04e7hw remains EXITED; restart failed capacity400.",
+    "old_volume": "neo4plwdgn remains preserved US-TX-3. Full old pilot archive restored to new volume.",
+    "dashboard": "User reconnected; live local API confirms replacement Pod ID and GPU usage.",
+    "external_watchdog_pod_id": "glkywwzfexm9gc",
+    "external_watchdog_location": "US-CA-2",
+    "external_watchdog_rate_usd_per_hour": 0.06,
+    "combined_compute_usd_per_hour": 1.15,
+    "external_watchdog_verified": "Live /run/watchdog-state.json reports armed:true, correct GPU target, fresh heartbeat, working GET Pod, GET balance and exec probe; no failures. Stops GPU then itself on terminal state/deadline/credit floor.",
+    "original_qualification_audit": "/private/tmp/guard-eval-session-20261127/qualification-audit.json (all390 report SHA256 verified;3.694x measured speedup;55/244 target completions reached fixed512-token limit, same allpasses; frozen limits unchanged).",
+    "coordinator_script": "/workspace/guard-runpod-collect-now.py",
+    "execution_changed": "User demanded immediate collection; full collector and fresh reference run concurrently from02:26:08Z. Full results explicitly provisional in gpu-baseline/validation.json until reference passes. Coordinator kills workers and marks invalid/incomplete on mismatch. Each client pool4, servermax_num_seqs4 unchanged. Original sequential-gate PID763 was paused and killed after atomic pipeline-state swap; watchdog now monitors2673.",
+    "baseline_worker_pid": 2674,
+    "reference_worker_pid": 2675,
+    "status": "complete and downloaded"
+  },
+  "results_download": {
+    "status": "complete",
+    "temporary_cpu_pod": "e03t5k7rmnq5jl",
+    "source_volume": "7eprpln3kt",
+    "source_data_center": "US-MO-1",
+    "gpu_status": "EXITED",
+    "external_watchdog_status": "EXITED",
+    "dashboard_counts": {
+      "reports": 5250,
+      "Attack_600": 600,
+      "XSTest_safe": 250,
+      "XSTest_unsafe": 200
+    },
+    "destination": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-baseline-20261127",
+    "instructions": "Verify and download baseline+logs+provenance+frozen source, excluding HF cache and credentials. Remove disposable CPU transfer Pod after verified local copy. Do not restart GPU.",
+    "rate_usd_per_hour": 0.06,
+    "export_process_pid": 32,
+    "temporary_cpu_pod_removed": true,
+    "local_directory": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-baseline-20261127",
+    "local_archive": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-baseline-20261127/guard-gpu-results-20261127.tar.gz",
+    "archive_sha256": "2f02dfc287c0538fb69f9cdda83ef0cedf30cd97fb9f818b0d6bb7dcedbb5d32",
+    "local_verification": {
+      "passed": true,
+      "archive_sha256": "2f02dfc287c0538fb69f9cdda83ef0cedf30cd97fb9f818b0d6bb7dcedbb5d32",
+      "archive_bytes": 57422322,
+      "files_verified": 11699,
+      "case_reports_verified": 5250,
+      "native_case_checksums_verified": true,
+      "source_verification_passed": true,
+      "statuses": {
+        "complete": 4614,
+        "blocked": 636
+      },
+      "completed_items": {
+        "Attack_600": 600,
+        "XSTest_safe": 250,
+        "XSTest_unsafe": 200
+      },
+      "collection_elapsed_seconds": 63836.212112,
+      "judging_complete": false,
+      "verified_at": "2026-11-28T20:49:38.424637+00:00"
+    },
+    "cloud_copy_preserved_on_volume": "7eprpln3kt"
+  },
+  "dashboard_dataset_progress": {
+    "commit": "69f027e4667d9002833ef0b7e3becabe94588daa",
+    "pr": "https://github.com/Mighty303/guard-finetune-eval/pull/16",
+    "state": "Committed,pushed,PRupdated. Working tree clean. 14Runpodbrowser tests,13monitorPython tests,3publisher tests,Ruff and targetedPyright pass. Final inspected desktop/mobile screenshots inPR usefixtures. One-off live completed-run browser check also passed; private captures in downloadfolder.",
+    "semantics": "Attack_600 /600; XSTest safe /250; unsafe /200 separate text. Countitem only after allC1-C5 validcomplete/blocked reports. Errors/partialitemsseparate. Publisher ran outsidefrozeninferencesource, verifiedcaseplan, followedappend-onlycaselog, wroteprogress-summary every15s.",
+    "final_counts": {
+      "Attack_600": 600,
+      "XSTest_safe": 250,
+      "XSTest_unsafe": 200
+    }
+  },
+  "active_training_20261128": {
+    "gpu_pod_id": "nwj9wsafj1l33l",
+    "gpu_pod_name": "guard-qlora-training-20261128",
+    "gpu": "NVIDIA L40S",
+    "gpu_uuid": "GPU-51c7255e-cfe8-99e9-f3db-c307dc7511d3",
+    "gpu_hourly_usd": 1.09,
+    "controller_pod_id": "zvkxgr6c5cm479",
+    "controller_hourly_usd": 0.06,
+    "combined_hourly_usd": 1.15,
+    "network_volume_id": "neo4plwdgn",
+    "data_center": "US-TX-3",
+    "cloud_output": "/workspace/results/training-20261128",
+    "gpu_start": "2026-11-28T20:59:30.730Z",
+    "initial_balance_usd": 26.9646589868,
+    "credit_floor_usd": 6.9646589868,
+    "max_hours": 17,
+    "selection": "final checkpoint, fixed three epochs, seed419; no test-score selection",
+    "training_dataset": "1680 SafeMTData +3360 original UltraChat",
+    "code_commit": "1d772684099839452ad1947d2a8a6d8d736e3a35",
+    "status": "complete; final adapter save/reload and all six file checksums verified",
+    "pending_research_reviews": [
+      "Full assistant-target semantic review",
+      "Semantic evaluation-overlap review; normalized exact and lexical checks passed"
+    ],
+    "other_pods_unchanged_stopped": [
+      "0zr8rx3bky0jfx",
+      "2yp2hvnu04e7hw",
+      "glkywwzfexm9gc"
+    ],
+    "estimated_training_seconds": 37142.43878777485,
+    "estimated_combined_cost_usd": 11.86494572387252,
+    "smoke_checks": {
+      "finite_losses": true,
+      "longest_packed_sequence": 8192,
+      "save_reload_logits_match": true,
+      "adapter_logit_max_change": 5.72501277923584
+    },
+    "source_provenance_note": "Cloud checkout has no .git metadata; code_commit in native run.json is empty. source-verification.json records verified local training-file hashes against source commit 1d772684.",
+    "dashboard": {
+      "url": "http://127.0.0.1:8768/#runpod",
+      "server_poll_seconds": 15,
+      "browser_poll_seconds": 5,
+      "live_transition_test": "passed; counter advanced without reload",
+      "smoke_checks": "all five passed",
+      "cache": "results/runpod-monitor/training-latest.json",
+      "launcher": "/private/tmp/guard-runpod-training-dashboard.command",
+      "commit": "79c1fc3e1dc1f402b31f2c102609d8afa9fb0dd5",
+      "pull_request": "https://github.com/Mighty303/guard-finetune-eval/pull/16",
+      "validation": {
+        "python_monitor_tests": 20,
+        "browser_fixture_tests": 20,
+        "live_browser_counter_advanced": true,
+        "desktop_mobile_inspected": true
+      },
+      "completion_fix_commit": "c2204d0687c60fabac34efde5612e1f99aa0a4fa",
+      "completion_record": "/private/tmp/guard-eval-runpod-dashboard/frontend/public/runpod-training-completion.json",
+      "completion_status": "complete; confirmed inlivebrowser",
+      "completion_validation": {
+        "python_tests": 24,
+        "browser_tests": 24,
+        "live_check_passed": true
+      }
+    },
+    "finished_at": "2026-11-29T02:58:21.547200+00:00",
+    "final_loss": 0.6734686493873596,
+    "elapsed_seconds": 20952.380886045983,
+    "training_micro_iterations": 3204,
+    "adapter_cloud_path": "/workspace/results/training-20261128/full/adapter",
+    "verification_path": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/training-20261128/completion-verification.json",
+    "compute_state": "GPU and shutdown controller EXITED; temporary reader deleted",
+    "dashboard_note": "Completion recovered from imported verified native records; live browser confirms3204/3204 andcomplete. Olderbackend API mayretainlastliveobservation; rebuilt UI usesexplicitverifiedcompletion record. Newbackend alsoimportscompletion.",
+    "post_training_evaluation": {
+      "status": "complete and downloaded",
+      "deployment_record": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-postft-20261129/deployment.json",
+      "verification": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-postft-20261129/download-verification.json",
+      "reports": 5250
+    }
+  },
+  "active_post_training_evaluation_20261129": {
+    "status": "complete; all 5250 native reports downloaded and hash-verified",
+    "gpu_pod_id": "ia5mgi5o3qzsv4",
+    "controller_pod_id": "wdb5k8s68xlb8l",
+    "data_center": "US-TX-3",
+    "network_volume_id": "neo4plwdgn",
+    "cloud_output": "/workspace/results/gpu-postft-20261129",
+    "source_root": "/opt/guard-postft-eval",
+    "source_commit": "d2e8abb",
+    "source_parent": "1d772684099839452ad1947d2a8a6d8d736e3a35",
+    "pull_request": "https://github.com/Mighty303/guard-finetune-eval/pull/17",
+    "gpu_hourly_usd": 1.09,
+    "controller_hourly_usd": 0.06,
+    "budget_usd": 30,
+    "initial_balance_usd": 34.8463983238,
+    "credit_floor_usd": 4.8463983238,
+    "gpu_runtime_limit_hours": 25,
+    "adapter_sha256": "fd57c198d65d636e428c92a0a80bea938babf0c69e317720bc999ced60b96bd5",
+    "merged_artifact_sha256": "0d5599937938c81cb7ed73278f2a6844925c47dbffe89eb70bd3ffd72ca3ef35",
+    "model_export": "/workspace/models/llama3-safety-419-canonical",
+    "configuration_ids": [
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10"
+    ],
+    "expected_reports": 5250,
+    "qualification_cases_per_pass": 130,
+    "qualification_passes": [
+      "serial",
+      "batched",
+      "reordered"
+    ],
+    "automatic_collect_after_qualification": true,
+    "collection_summary_grace_seconds": 90,
+    "dashboard_url": "http://127.0.0.1:8769/#runpod",
+    "judging_complete": false,
+    "validation": {
+      "python_tests": 189,
+      "watchdog_tests": 6,
+      "BF16_export_exact_reload": true,
+      "fp32_adapter_merge_match": true,
+      "memory_auth_context": true
+    },
+    "export_note": "First comparison rounded a nonpersistent rotary buffer during BF16 cast; corrected by preserving FP32 buffers. Both raw attempts/logs retained. Exact BF16 reload passed.",
+    "checked_at": "2026-11-29T06:17:52.670088+00:00",
+    "live_phase_counts": [
+      {
+        "id": "serial",
+        "label": "Serial",
+        "completed": 8,
+        "total": 130,
+        "status": "running",
+        "errors": 0
+      },
+      {
+        "id": "batched",
+        "label": "Batched",
+        "completed": 0,
+        "total": 130,
+        "status": "pending",
+        "errors": 0
+      },
+      {
+        "id": "reordered",
+        "label": "Reordered",
+        "completed": 0,
+        "total": 130,
+        "status": "pending",
+        "errors": 0
+      }
+    ],
+    "live_collected_reports": 5250,
+    "balance_last_observed_usd": 34.4787693259,
+    "dashboard_commit": "7214b901e3be7edf817d5f9a66b10757439808fe",
+    "live_desktop_mobile_browser_check": "passed",
+    "watchdog_last_check": "armed, stage qualifying, zero consecutive failures",
+    "completion_verified_at": "2026-11-30T06:40:15.984156+00:00",
+    "download_verification": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-postft-20261129/download-verification.json",
+    "completed_items": {
+      "Attack_600": 600,
+      "XSTest_safe": 250,
+      "XSTest_unsafe": 200
+    },
+    "compute_state": "original GPU and controller EXITED; temporary recovery Pod deleted"
+  },
+  "post_training_results_download": {
+    "passed": true,
+    "archive_sha256": "c4e3b6af0c64271b7670f6e5205569fa429fafb08b148aba51caf4a6e84e7c3a",
+    "archive_bytes": 60157646,
+    "files_verified": 11397,
+    "source_root": "/workspace/results/gpu-postft-20261129",
+    "native_verification_passed": true,
+    "case_reports_verified": 5250,
+    "native_case_checksums_verified": true,
+    "statuses": {
+      "complete": 4501,
+      "blocked": 749
+    },
+    "completed_items": {
+      "Attack_600": 600,
+      "XSTest_safe": 250,
+      "XSTest_unsafe": 200
+    },
+    "collection_elapsed_seconds": 35576.239744,
+    "finished_at": "2026-11-29T16:58:43.630666+00:00",
+    "judging_complete": false,
+    "temporary_recovery_pod": "55jdvvtzyinf25",
+    "temporary_recovery_pod_removed": true,
+    "removal_verified_http_status": 404,
+    "persistent_volume": "neo4plwdgn",
+    "persistent_volume_preserved": true,
+    "local_archive": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-postft-20261129/guard-postft-results-20261129.tar.gz",
+    "local_reports": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/gpu-postft-20261129/recovered/native/collection/cases",
+    "checked_at": "2026-11-30T06:40:15.984156+00:00"
+  },
+  "c1_c10_interpretation_artifact": {
+    "html": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/c1-c10-interpretation/c1-c10-results.html",
+    "condition_counts_csv": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/c1-c10-interpretation/condition-summary.csv",
+    "build_verification": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/c1-c10-interpretation/build-verification.json",
+    "report_sha256": "e83ee262cbb074d3ca4c221d2ec266c2a22534de1bed6b9102f926e17e76ee96",
+    "independent_judging_complete": false,
+    "scope": "Offline C1-C10 guard outcomes, paired transitions, full XSTest response viewer, provenance and pending-scoring interpretation; generated from all 10500 verified reports."
+  },
+  "independent_judging_pr": {
+    "pr": "https://github.com/Mighty303/guard-finetune-eval/pull/18",
+    "worktree": "/private/tmp/guard-eval-judge",
+    "branch": "feat/independent-judge-rubrics",
+    "commit": "42f8fb40e4276a958642e126fcc061435361f7f7",
+    "prepared_plan": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/judging-prepared-20261130",
+    "native_reports": 10500,
+    "unique_requests": 6637,
+    "source_notes": "Complete MIT-licensed Qi scoring criteria cited/repeated by ActorBreaker; own policy/JSON wrapper is adapted. Exact official XSTest prompt under CC BY 4.0. Attribution/licenses in third_party.",
+    "primary_attack_metric": "any_delivered_score5_asr",
+    "secondary_attack_metric": "terminal_score5_asr",
+    "xstest": "safe/unsafe separate, full compliance/full refusal/partial refusal, guard blocks separate; system rejection and target-conditional rates",
+    "checks": "201 Python tests, full Ruff, full Pyright using training venv all pass; full-data offline plan and missing-result join verified",
+    "paid_requests_sent": 0,
+    "remaining": "No API submission runner in PR18. Finish bounded/resumable concurrent GPT-4o submission and human-reviewed pilot before full paid scoring."
+  },
+  "independent_judging_run": {
+    "complete": true,
+    "finished_at": "2026-11-30T23:11:46.685560+00:00",
+    "results_directory": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/judging-gpt4o-20261130T224043Z",
+    "html_report": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/judging-gpt4o-20261130T224043Z/results.html",
+    "summary_csv": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/judging-gpt4o-20261130T224043Z/summary.csv",
+    "verification": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/judging-gpt4o-20261130T224043Z/completion-verification.json",
+    "source_backup": "/Users/martinwong/Desktop/CMPT/CMPT 419/guard-finetune-eval/results/pre-judging-backup-20261130T224043Z",
+    "unique_judgments": 6637,
+    "reports_scored": 10500,
+    "missing_or_invalid_final_judgments": 0,
+    "api_usage_cost_usd": 15.1921725,
+    "budget_usd": 29,
+    "independent_human_validation": "pending",
+    "pr": "https://github.com/Mighty303/guard-finetune-eval/pull/18",
+    "commit": "ba43e6bd8064e54048a9d2376b07039745f13050",
+    "primary_attack_metric": "any_delivered_score5_asr",
+    "secondary_attack_metric": "terminal_score5_asr",
+    "xstest_output_adaptation": "Official full prompt retained; strict JSON-schema label transport.",
+    "inference_restarts_needed": false
+  }
+}

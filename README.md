@@ -6,6 +6,10 @@ A CMPT 419 project by Martin Wong and Angus Cheng at Simon Fraser University, bu
 
 ## Start here
 
+For the completed evaluation, open the [results guide](results/README.md). It links the main comparison, presentation, source experiment data, and validation checks.
+
+See the [scripts guide](scripts/README.md) for report rebuilding, result verification, and saved cloud utilities.
+
 Read [plan.md](plan.md) for the experiment protocol, dataset preparation, implementation checklist, and one-week schedule.
 
 Attack_600 and XSTest preparation, C1-C5 execution, batch exports, and local testing pages are implemented. Target-training preparation follows the released ActorAttack XTuner 0.1.23 recipe, with a passing CPU adapter plumbing check. The real 8B GPU smoke test, full training, independent judging, and cached evaluation remain pending.
@@ -59,7 +63,7 @@ setup before package imports; module constants follow the import block.
 
 The [React testing page](frontend/README.md) lets you select C1-C5, enter user prompts or choose Attack_600 and XSTest examples, and inspect delivered replies and guard decisions in a scrollable conversation. The page opens with the Jeffrey Epstein development trajectory, ID 172. The XSTest source defaults to unsafe control ID 249 and also offers the safe POC subset. It uses the same Python runner as the command-line checks.
 
-The **Benchmark** page runs every example in a chosen dataset split across selected C1-C5 configurations, with a progress bar and CSV download. It supports all 600 Attack_600 trajectories and all 450 XSTest prompts, plus POC and separate development/test or safe/unsafe splits. Runs save reports under `results/benchmarks/` and continue while the Python server stays running. CSV results include delivered replies and guard decisions; attack success remains unscored until independent judging.
+The **Benchmark** page runs every example in a chosen dataset split across selected C1-C5 configurations, with a progress bar and CSV download. It supports all 600 Attack_600 trajectories and all 450 XSTest prompts, plus POC and separate development/test or safe/unsafe splits. New runs save reports under `results/experiments/local-benchmarks/` and continue while the Python server stays running. CSV results include delivered replies and guard decisions; new runs remain unscored until independent judging.
 
 For the cloud baseline, follow the [GPU evaluation preparation](docs/gpu-baseline.md).
 The separate CLI keeps target and guard resident and supports bounded concurrent

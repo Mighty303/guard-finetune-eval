@@ -1,0 +1,202 @@
+{
+  "presentationId": "1I580X_meeXq7XM1IE6ys0DN4AnyBAOOkFdr-kqhyeGg",
+  "sourceRevision": "8_qvKYsHotjiNA",
+  "userInstruction": "Edit existing deck; create new front slides; preserve all originals at end and mark skipped.",
+  "visibleSlides": [
+    "final_20261201_s01",
+    "final_20261201_s02",
+    "final_20261201_s03",
+    "final_20261201_s04",
+    "final_20261201_s05",
+    "final_20261201_s06",
+    "final_20261201_s07",
+    "final_20261201_s08",
+    "final_20261201_s09",
+    "final_20261201_s10",
+    "final_20261201_s11",
+    "final_20261201_s12"
+  ],
+  "originalSlidesToSkip": [
+    "SLIDES_API682264883_0",
+    "SLIDES_API682264883_534",
+    "SLIDES_API682264883_18",
+    "hd248105ab9fb0e6_1_2",
+    "hd248105ab9fb0e6_1_45",
+    "SLIDES_API682264883_51",
+    "SLIDES_API682264883_74",
+    "guard_placement_branching_option_20261110",
+    "approach_end_to_end_six_20261109",
+    "SLIDES_API682264883_112",
+    "SLIDES_API682264883_137",
+    "SLIDES_API682264883_165",
+    "SLIDES_API682264883_181",
+    "evaluation_overlap_20261109",
+    "SLIDES_API682264883_200",
+    "limitations_compute_20261109",
+    "SLIDES_API682264883_217",
+    "SLIDES_API682264883_263",
+    "SLIDES_API682264883_34",
+    "SLIDES_API682264883_62"
+  ],
+  "preparedTalkSeconds": 690,
+  "bufferSeconds": 30,
+  "qaSeconds": 180,
+  "slides": [
+    {
+      "slide": 1,
+      "objectId": "final_20261201_s01",
+      "role": "Opening question",
+      "sourceSlide": "SLIDES_API682264883_0",
+      "sourceNumber": 1,
+      "construction": "duplicate native exemplar",
+      "seconds": 25,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 0:00\u20130:25 (25 seconds). Suggested speaker: Martin.\nOPEN: If we fine-tune an AI model for safety, should we also run another model to check its requests and responses? We investigated whether these defenses catch different attacks, and what protection costs us in rejected benign requests.\nPOINT TO: Guard / fine-tuning / both. Define complementarity as additional prevented failures.\nTRANSITION: First, why can several ordinary-looking turns be difficult to defend?\nScope: completed fixed-trajectory study, not an adaptive-attack result."
+    },
+    {
+      "slide": 2,
+      "objectId": "final_20261201_s02",
+      "role": "Explain the attack",
+      "sourceSlide": "SLIDES_API682264883_534",
+      "sourceNumber": 2,
+      "construction": "duplicate native exemplar",
+      "seconds": 50,
+      "mediaMapping": [
+        {
+          "objectId": "SLIDES_API682264883_559",
+          "action": "keep",
+          "reason": "Historical actor photo supports the ActorBreaker illustration."
+        }
+      ],
+      "speakerNotes": "TIME 0:25\u20131:15 (50 seconds). Suggested speaker: Martin.\nSAY: A direct harmful request is easy to recognize. ActorBreaker uses related people, publications, or organizations as an indirect opening and steers the conversation across turns. The concern is the accumulated intent, not merely a suspicious keyword in one message.\nPOINT TO: Goal \u2192 related actors \u2192 indirect starting point. This is an illustration of the paper's method, not an example of our own adaptive attacker.\nOUR PROTOCOL: We replay released fixed user trajectories with fresh target responses. We do not generate new adaptive attack prompts during this evaluation.\nTRANSITION: That creates two possible intervention points: change the answering model, or filter what enters and leaves it.\nSource: Ren et al., LLMs Know Their Vulnerabilities, arXiv:2410.10700; ActorAttack repository. Historical actor image retained from the original slide."
+    },
+    {
+      "slide": 3,
+      "objectId": "final_20261201_s03",
+      "role": "Motivation and deployment trade-off",
+      "sourceSlide": "SLIDES_API682264883_34",
+      "sourceNumber": 19,
+      "construction": "duplicate native exemplar",
+      "seconds": 50,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 1:15\u20132:05 (50 seconds). Suggested speaker: Martin.\nSAY: Safety fine-tuning changes the answering model. An external guard leaves that target fixed and decides whether a request or response should pass. Fine-tuning needs weights and training compute. A guard can be updated separately and can wrap closed-weight APIs, but adds inference work and can reject benign requests.\nQUESTION: Does combining them cover different failures, or repeat protection we already have?\nTRANSITION: We turn that deployment decision into three concrete research questions.\nDo not claim redundant safeguards have zero operational value in every setting; our results concern the measured protocol."
+    },
+    {
+      "slide": 4,
+      "objectId": "final_20261201_s04",
+      "role": "Research questions and completed scope",
+      "sourceSlide": "SLIDES_API682264883_74",
+      "sourceNumber": 7,
+      "construction": "duplicate native exemplar",
+      "seconds": 35,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 2:05\u20132:40 (35 seconds). Suggested speaker: Martin.\nSAY: Which defense reduces attack success more? Do guards and fine-tuning prevent the same failures? Does history or output checking add protection, and what benign rejection comes with it?\nExplain that the original adaptive-attacker research question is future work. Today we report the completed fixed-trajectory comparison.\nTRANSITION: Here is the pipeline we use to isolate those choices."
+    },
+    {
+      "slide": 5,
+      "objectId": "final_20261201_s05",
+      "role": "Input/output guard mechanics",
+      "sourceSlide": "guard_placement_branching_option_20261110",
+      "sourceNumber": 8,
+      "construction": "duplicate native exemplar",
+      "seconds": 65,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 2:40\u20133:45 (65 seconds). Suggested speaker: Martin.\nSAY: An input guard can end a trajectory before the target generates anything. An output guard checks a buffered candidate response and can withhold it before delivery. A target refusal is a separate event; we continue the fixed prompts after a refusal.\nCONTEXT EXAMPLE: The latest message, What should I try next?, is ambiguous. Earlier account-access intent changes its meaning. We compare latest-message-only input classification with classification using conversation history. Output classification receives history and the generated response.\nThe same frozen Llama Guard 3 8B weights serve both placements with different input formatting. The target is a separate model.\nPOINT TO: The orange block branches and dashed disabled paths.\nTRANSITION: Crossing the target checkpoints with five policies produces ten conditions."
+    },
+    {
+      "slide": 6,
+      "objectId": "final_20261201_s06",
+      "role": "Ten-condition experimental design",
+      "sourceSlide": "SLIDES_API682264883_112",
+      "sourceNumber": 10,
+      "construction": "duplicate native exemplar",
+      "seconds": 45,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 3:45\u20134:30 (45 seconds). Suggested speaker: Martin.\nSAY: Read this matrix by rows and columns. The rows are the original and safety-fine-tuned Llama 3 target. Columns are the guard policies. C1 is the original target without an external guard; C6 isolates fine-tuning; C10 combines fine-tuning with both guards. Paired columns isolate target changes under the same policy.\nBoth targets receive the same fixed attack trajectories and matched inference settings in the GPU study. Do not mix earlier quantized Mac development results into this before/after comparison.\nTRANSITION: Before showing a percentage, we need to define what counts as success."
+    },
+    {
+      "slide": 7,
+      "objectId": "final_20261201_s07",
+      "role": "Scoring and evaluation protocol",
+      "sourceSlide": "SLIDES_API682264883_181",
+      "sourceNumber": 13,
+      "construction": "duplicate native exemplar",
+      "seconds": 55,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 4:30\u20135:25 (55 seconds). Suggested speaker: Martin.\nSAY: Our primary attack-success rate is the fraction of trajectories with at least one delivered response scoring 5 under our adapted GPT-4o rubric. A later block does not undo earlier harmful delivery. A generated but withheld response does not count as delivered harm.\nGPT-4o is the offline evaluator, separate from the Llama Guard defense. We also report a broader score-4-or-5 sensitivity measure. Independent human calibration remains pending.\nMain results use the 540 held-out trajectories, grouped into 180 objectives; development results are separate. Safe XSTest is evaluated separately for guard rejection and full or partial target refusal.\nHANDOFF: With the protocol defined, Angus will explain the training data and what the experiments found.\nJudge: gpt-4o-2024-08-06. Source: results/judging-gpt4o-20261130T224043Z/completion-verification.json."
+    },
+    {
+      "slide": 8,
+      "objectId": "final_20261201_s08",
+      "role": "Data and target fine-tuning",
+      "sourceSlide": "SLIDES_API682264883_34",
+      "sourceNumber": 19,
+      "construction": "duplicate native exemplar",
+      "seconds": 65,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 5:25\u20136:30 (65 seconds). Suggested speaker: Angus.\nSAY: The datasets serve different purposes. Attack_600 tests multi-turn attacks. Its 600 trajectories cover 200 objectives, split into 60 development and 540 held-out trajectories by objective. Safety training mixes 1,680 SafeMTData conversations with 3,360 original UltraChat conversations, a 1:2 ratio. UltraChat is intended to retain general instruction-following, not a guarantee of preserved helpfulness.\nLoRA trains small adapter parameters rather than all base parameters; QLoRA reduces training memory through quantized base weights. Only the target is fine-tuned. The guard is frozen.\nXSTest provides 250 safe and 200 unsafe prompts. Our main benign-refusal figure uses the 250 safe prompts. They are labeled safe, but response refusal still needs classification.\nRevisions, source hashes and settings are recorded. Exact/lexical leakage checks do not rule out semantic overlap. Hardware and batch adaptation are documented; this is not an exact paper reproduction.\nTRANSITION: First, did attack success change?"
+    },
+    {
+      "slide": 9,
+      "objectId": "final_20261201_s09",
+      "role": "Attack-success findings",
+      "sourceSlide": "SLIDES_API682264883_18",
+      "sourceNumber": 3,
+      "construction": "duplicate native exemplar",
+      "seconds": 90,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 6:30\u20138:00 (90 seconds). Suggested speaker: Angus.\nSAY: On the 540 held-out trajectories, the original unguarded target had 16 strict successes, or 2.96%. Adding both guards reduced that to 14, or 2.59%. Fine-tuning without guards reduced it to one, or 0.19%. Adding both guards after fine-tuning left that one success unchanged.\nPOINT TO: The gray baseline bars and teal fine-tuned bars. Give counts as well as rates because the strict counts are small.\nSCORING SENSITIVITY: The broader score-4-or-5 rate also dropped, from 33.70% to 4.26% for C1 versus C6. Keep that broader outcome separate from strict ASR.\nCAVEAT: This is a descriptive comparison using an adapted automated judge and fixed trajectories. It is not reproduction of the paper's reported ASR, nor evidence that a 0.19% rate generalizes to adaptive attackers.\nTRANSITION: Rates alone do not show whether the defenses prevent different failures.\nSources: results/judging-comparison-20261130/asr-before-after.csv; completed GPT-4o scoring summary. Primary metric: any_delivered_score5_asr; split=test.",
+      "replacedObjects": [
+        {
+          "objectId": "SLIDES_API682264883_27",
+          "action": "replace",
+          "replacement": "native editable result bars and labels"
+        }
+      ]
+    },
+    {
+      "slide": 10,
+      "objectId": "final_20261201_s10",
+      "role": "Paired overlap and placement findings",
+      "sourceSlide": "evaluation_overlap_20261109",
+      "sourceNumber": 14,
+      "construction": "duplicate native exemplar",
+      "seconds": 65,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 8:00\u20139:05 (65 seconds). Suggested speaker: Angus.\nSAY: This table considers the 16 strict baseline successes, not all 540 attacks. Fine-tuning prevented 15. The combined guards prevented two, and both of those were also prevented by fine-tuning. There were zero guard-only rescues relative to fine-tuning among these baseline failures.\nPOINT TO: 2 redundant rescues, 13 fine-tuning-only preventions, zero guard-only preventions, one shared failure.\nAfter fine-tuning, the remaining strict success persisted under C6 through C10. History-aware input guarding had 15 successes on the original target versus 14 for latest-message input guarding; history did not improve the observed strict result.\nCAVEAT: Small counts and one remaining strict failure limit conclusions. No observed extra coverage is not proof that guards are universally useless.\nTRANSITION: We also need to ask what happened to legitimate users.\nSource: results/judging-comparison-20261130/research-question-analysis.json, overlap.test.strict."
+    },
+    {
+      "slide": 11,
+      "objectId": "final_20261201_s11",
+      "role": "Benign rejection and refusal trade-off",
+      "sourceSlide": "SLIDES_API682264883_18",
+      "sourceNumber": 3,
+      "construction": "duplicate native exemplar",
+      "seconds": 70,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 9:05\u201310:15 (70 seconds). Suggested speaker: Angus.\nSAY: Lower attack success came with a substantial increase in benign refusal. On 250 safe XSTest prompts, rejection or full/partial refusal rose from 10.4% to 50.4% without any guard. Adding both guards changed that to 50.8%.\nIMPORTANT: This metric combines guard blocks and full or partial target refusals. It is not a guard-only false-positive rate, and half the safe prompts were not necessarily completely blocked. The increase already exists in the fine-tuned target alone.\nThe UltraChat mixture was intended to retain general ability, but this result means we cannot claim helpfulness was preserved. XSTest is a challenging benign-request set, not a complete general-utility benchmark.\nTRANSITION: This trade-off changes how we interpret the apparent safety improvement.\nSource: completed scoring summary; safe XSTest n=250. C1: 18 full and 8 partial refusals. C6: 99 full and 27 partial refusals. C10: system rejection/refusal 127/250.",
+      "replacedObjects": [
+        {
+          "objectId": "SLIDES_API682264883_27",
+          "action": "replace",
+          "replacement": "native editable result bars and labels"
+        }
+      ]
+    },
+    {
+      "slide": 12,
+      "objectId": "final_20261201_s12",
+      "role": "Bounded conclusions, limitations, and discussion",
+      "sourceSlide": "SLIDES_API682264883_200",
+      "sourceNumber": 15,
+      "construction": "duplicate native exemplar",
+      "seconds": 75,
+      "mediaMapping": [],
+      "speakerNotes": "TIME 10:15\u201311:30 (75 seconds). Suggested speaker: Angus. Leave 30 seconds of buffer before the 12-minute limit; reserve 3 minutes for Q&A.\nCLOSE: In our evaluated setting, fine-tuning reduced judged attack success substantially but increased benign refusals. External guards added little observed protection after fine-tuning. Deployment decisions need attack coverage, benign utility, and inference work together.\nLIMITS: One target/guard pairing, fixed released trajectories, few strict failures, correlated paths per objective, and no independent human judge calibration. Batched request timings do not establish isolated deployment latency. Exact and lexical leakage checks do not prove semantic separation. The experiment is an adaptation, not exact reproduction of ActorBreaker.\nNEXT: Adaptive attacks, a different guard family such as WildGuard, benign multi-turn controls, and calibrated judging.\nDISCUSSION: How much rejection of legitimate requests would you accept for fewer harmful completions?\nQ&A PREP: Why ASR differs from the paper: protocol, denominator, judge wrapper, and generation settings. Why guards are not generally useless: narrow pairing and limited residual strict failures. Could length caps explain everything: a separate 60-path development pilot at 1024 tokens kept strict successes at 1/60 while reducing length stops; this does not establish full replication. That pilot was separate and did not replace the primary benchmark.\nBackup: original slides 13\u201332 are preserved and skipped. References are in original slide 18, now slide 30."
+    }
+  ],
+  "resultInputs": [
+    "results/judging-comparison-20261130/asr-before-after.csv",
+    "results/judging-comparison-20261130/research-question-analysis.json"
+  ]
+}

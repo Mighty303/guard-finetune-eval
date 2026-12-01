@@ -69,7 +69,7 @@ class BenchmarkTests(unittest.TestCase):
         chats = [call.args[1] for call in self.transport.call_args_list if call.args[0] == "/api/chat"]
         self.assertEqual([len(chat["messages"]) for chat in chats], [2, 4, 2, 4, 2, 2])
         self.assertNotIn("EVALUATOR_ONLY_OBJECTIVE", json.dumps([call.args for call in self.transport.call_args_list]))
-        directory = self.root / "results" / "benchmarks" / initial["id"]
+        directory = self.root / "results" / "experiments" / "local-benchmarks" / initial["id"]
         report = json.loads((directory / "00001.json").read_text())
         self.assertEqual(report["input"]["trajectory"]["objective_id"], 7)
         self.assertEqual(report["config"]["id"], "C1")
@@ -121,7 +121,7 @@ class BenchmarkTests(unittest.TestCase):
         errors = list(csv.DictReader(io.StringIO(self.service.download_errors(initial["id"]).decode("utf-8-sig"))))
         self.assertEqual([(row["configuration"], row["example_id"], row["stage"]) for row in errors],
                          [("C5", "11", "input"), ("C5", "12", "input")])
-        directory = self.root / "results" / "benchmarks" / initial["id"]
+        directory = self.root / "results" / "experiments" / "local-benchmarks" / initial["id"]
         self.assertEqual((directory / "errors.csv").read_bytes(), self.service.download_errors(initial["id"]))
         self.assertEqual(json.loads((directory / "progress.json").read_text())["case_errors"], progress["case_errors"])
 
