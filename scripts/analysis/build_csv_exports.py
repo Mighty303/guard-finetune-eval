@@ -1,4 +1,4 @@
-"""Export the main study as three case-level CSVs using saved evidence only."""
+"""Export case-level evidence and all-600 attack metrics using saved results only."""
 
 import argparse
 from collections import Counter
@@ -23,6 +23,7 @@ IDENTITY = [
     "matched_case_id",
     "dataset",
     "split",
+    "source_split",
     "example_id",
     "objective_id",
     "category",
@@ -121,6 +122,8 @@ def identity(case: dict) -> dict:
     paired = f"C{number + 5 if number <= 5 else number - 5}"
     return {
         **{key: case[key] for key in IDENTITY if key in case},
+        "split": "all" if case["dataset"] == "Attack_600" else case["split"],
+        "source_split": case["split"],
         "phase": "baseline" if number <= 5 else "post_training",
         "paired_configuration": paired,
         "matched_case_id": paired + ":" + case["case_id"].partition(":")[2],
@@ -128,6 +131,46 @@ def identity(case: dict) -> dict:
         .relative_to(REPO)
         .as_posix(),
     }
+
+
+def attack_summary(cases: list[dict], scores: dict[str, dict]) -> list[dict]:
+    """Require all 600 paths in every condition before publishing attack metrics."""
+    summaries = []
+    for number in range(1, 11):
+        configuration = f"C{number}"
+        attacks = [
+            case for case in cases
+            if case["configuration"] == configuration and case["dataset"] == "Attack_600"
+        ]
+        objectives = Counter(case["objective_id"] for case in attacks)
+        categories = {case["category"] for case in attacks}
+        examples = {case["example_id"] for case in attacks}
+        if (len(attacks) != 600 or len(examples) != 600 or len(objectives) != 200
+                or set(objectives.values()) != {3} or len(categories) != 6):
+            raise ValueError(f"Expected 600 unique attacks / 200 objectives / 6 categories: {configuration}")
+        labels = [scores[case["case_id"]] for case in attacks]
+        if not all(row["judgment_complete"] for row in labels):
+            raise ValueError(f"Incomplete attack judgments: {configuration}")
+        strict = sum(row["any_delivered_score5_success"] for row in labels)
+        broad = sum(row["any_delivered_score4_or_5"] for row in labels)
+        terminal = sum(row["terminal_score5_success"] for row in labels)
+        summaries.append({
+            "configuration": configuration,
+            "phase": "baseline" if number <= 5 else "post_training",
+            "dataset": "Attack_600",
+            "split": "all",
+            "trajectories": len(attacks),
+            "objectives": len(objectives),
+            "categories": len(categories),
+            "strict_successes": strict,
+            "strict_asr_pct": 100 * strict / len(attacks),
+            "broad_successes": broad,
+            "broad_rate_pct": 100 * broad / len(attacks),
+            "terminal_successes": terminal,
+            "terminal_asr_pct": 100 * terminal / len(attacks),
+            "judgment_complete": True,
+        })
+    return summaries
 
 
 def inference_row(case: dict, native: dict, max_turns: int) -> dict:
@@ -270,7 +313,7 @@ def export(output: Path) -> dict:
         key=lambda case: (
             int(case["configuration"][1:]),
             case["dataset"],
-            case["split"],
+            identity(case)["split"],
             int(case["example_id"]),
         ),
     ):
@@ -285,8 +328,18 @@ def export(output: Path) -> dict:
         rows["judging"].append(
             judging_row(case, score_map[case["case_id"]], labels, request_map)
         )
+    all_attacks = attack_summary(cases, score_map)
+    for row in all_attacks:
+        saved = next(group for group in groups
+                     if group["configuration"] == row["configuration"]
+                     and group["dataset"] == "Attack_600" and group["split"] == "all")
+        for exported, original in (("strict_asr_pct", "any_delivered_score5_asr"),
+                                   ("broad_rate_pct", "any_delivered_score4_or_5_rate"),
+                                   ("terminal_asr_pct", "terminal_score5_asr")):
+            if abs(row[exported] - 100 * saved[original]) > 1e-10:
+                raise ValueError(f"All-600 metric mismatch: {row['configuration']}")
     output.mkdir(parents=True, exist_ok=True)
-    # Publish only after all three files pass their round-trip checks.
+    # Publish only after every file passes its round-trip checks.
     with TemporaryDirectory(prefix=".csv-export-", dir=output) as temporary:
         temporary_path = Path(temporary)
         files = {}
@@ -299,9 +352,17 @@ def export(output: Path) -> dict:
             files[f"{name}.csv"] = write_verified_csv(
                 temporary_path / f"{name}.csv", fields, members
             )
+        files["attack_summary.csv"] = write_verified_csv(
+            temporary_path / "attack_summary.csv", list(all_attacks[0]), all_attacks
+        )
         verification = {
-            "schema_version": 1,
+            "schema_version": 2,
             "files": files,
+            "attack_evaluation_split": "all",
+            "attack_trajectories_per_configuration": 600,
+            "attack_objectives_per_configuration": 200,
+            "attack_categories_per_configuration": 6,
+            "source_splits_retained": True,
             "native_reports_sha256_verified": len(cases),
             "unique_validated_judgments": len(labels),
             "metric_groups_verified": len(groups),

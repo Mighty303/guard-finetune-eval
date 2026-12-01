@@ -1,12 +1,12 @@
 # Results guide
 
-For spreadsheet analysis, use the three [consolidated CSVs](csv/README.md): [baseline](csv/baseline.csv), [post-training](csv/post_training.csv), and [judging](csv/judging.csv). Each row represents one trajectory or XSTest prompt. Join on `case_id` to combine responses with judgments.
+For spreadsheet analysis, use the [consolidated CSVs](csv/README.md): [baseline](csv/baseline.csv), [post-training](csv/post_training.csv), and [judging](csv/judging.csv). Each row represents one trajectory or XSTest prompt. Join on `case_id` to combine responses with judgments. [Attack summary](csv/attack_summary.csv) reports all 600 attack trajectories per configuration, across 200 objectives and six categories. Attack rows use `split=all`; XSTest remains separate.
 
-Start with the [main comparison](reports/comparison/results.html). Select **Held-out test: 540 attacks** for the main attack evaluation; safe XSTest results always use 250 prompts. Strict score-5 attack success and the broader score-4–5 measure are separate. Independent human validation of the automated judgments remains pending.
+Start with the [main comparison](reports/comparison/results.html). Select **All 600 attacks** for the complete attack evaluation; safe XSTest results always use 250 prompts. Strict score-5 attack success and the broader score-4–5 measure are separate. Independent human validation of the automated judgments remains pending.
 
 | Folder | Contents | Open first |
 | --- | --- | --- |
-| `csv/` | Three consolidated tables for the main study | [CSV guide and column definitions](csv/README.md) |
+| `csv/` | Three evidence tables and an all-600 attack summary | [CSV guide and column definitions](csv/README.md) |
 | `reports/` | Main findings | [C1–C10 comparison](reports/comparison/results.html) |
 | `experiments/` | Original responses, training evidence, and GPT-4o judgments | [Detailed scored results](experiments/judging/results.html), [summary CSV](experiments/judging/summary.csv) |
 | `validation/` | Follow-up response-length experiment and manual judge review | [512 vs. 1,024 tokens](validation/response-length/results.html), [manual review](validation/judge-review/review.html) |
