@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from .data import load_attack600, load_xstest
-from .schemas.web import AttackDataset, AttackTrajectory, XSTestDataset, XSTestSubset
+from ..data import load_attack600, load_xstest
+from ..schemas.web import AttackDataset, AttackTrajectory, XSTestDataset, XSTestSubset
 
 
 DEFAULT_TRAJECTORY_ID = 172

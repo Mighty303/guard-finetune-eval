@@ -49,8 +49,10 @@ class ExperimentCheckTests(unittest.TestCase):
             response = {"models": [{"name": "llama3:8b", "digest": "target-digest"},
                                    {"name": "llama-guard3:8b", "digest": "guard-digest"}]}
         elif path == "/api/show":
+            assert body is not None
             response = {"template": f"Native template for {body['model']}", "parameters": "fixture parameters"}
         else:
+            assert body is not None
             replies = self.chat_replies if path == "/api/chat" else self.guard_replies
             reply = replies.popleft()
             if isinstance(reply, BaseException):

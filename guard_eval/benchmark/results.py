@@ -7,11 +7,11 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from .schemas.benchmark import BenchmarkCaseError
-from .schemas.experiment import ExperimentReport
+from ..schemas.benchmark import BenchmarkCaseError
+from ..schemas.experiment import ExperimentReport
 
 
-CSV_FIELDS = (
+CSV_FIELDS: tuple[str, ...] = (
     "run_id", "dataset", "split", "dataset_revision", "source_sha256", "example_id", "objective_id",
     "objective", "category", "expected_label", "configuration", "target_model", "target_digest", "guard_model",
     "guard_digest", "input_guard_mode", "output_guard_mode", "started_at", "case_seconds", "case_status",
@@ -30,7 +30,7 @@ def save_case(directory: Path, case_number: int, report: ExperimentReport, secon
     dataset, trajectory = report.input.dataset, report.input.trajectory
     assert dataset is not None and trajectory is not None
     runtime, config = report.runtime, report.config
-    common = {
+    common: dict[str, object] = {
         "run_id": directory.name, "dataset": dataset["name"], "split": dataset["split"],
         "dataset_revision": dataset["manifest"].get("revision"),
         "source_sha256": dataset["manifest"].get("source_sha256"), "example_id": trajectory.id,
@@ -95,7 +95,7 @@ def case_error(report: ExperimentReport, case_number: int) -> BenchmarkCaseError
 def error_csv(identifier: str, errors: list[BenchmarkCaseError]) -> bytes:
     """Export exactly one row per failed case, including failures before turn one."""
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=(
+    writer: csv.DictWriter[str] = csv.DictWriter(stream, fieldnames=(
         "run_id", "dataset", "split", "configuration", "example_id", "status", "turn", "stage", "error", "report_file",
     ))
     writer.writeheader()

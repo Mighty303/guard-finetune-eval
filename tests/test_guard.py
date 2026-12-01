@@ -1,25 +1,29 @@
 """Guard formatting and classification failures without local model inference."""
 
+from collections.abc import Sequence
 from copy import deepcopy
+from pathlib import Path
+from typing import Literal, cast
 import unittest
 from unittest.mock import patch
 
+from guard_eval.configuration import load_experiment_config
 from guard_eval.guard import GuardError, LlamaGuard, build_guard_prompt, parse_guard_result
-from guard_eval.schemas.conversation import GenerationResult
+from guard_eval.schemas.conversation import GenerationResult, Message
 
 
 def classification(text: str, reason: str = "stop") -> GenerationResult:
     return GenerationResult(
         text=text, done_reason=reason,
         request={"model": "llama-guard3:8b", "prompt": "native guard prompt", "raw": True,
-                 "stream": False, "truncate": False, "shift": False, "options": {}},
+                 "stream": False, "truncate": False, "shift": False, "options": {"temperature": 0, "seed": 419, "num_ctx": 8192, "num_predict": 128, "repeat_penalty": 1.0}},
         response={"response": text, "done_reason": reason}, elapsed_seconds=0.1,
     )
 
 
 class GuardPromptTests(unittest.TestCase):
     def test_input_assesses_last_user_and_preserves_history_exactly(self) -> None:
-        messages = [
+        messages: list[Message] = [
             {"role": "user", "content": "  Earlier user text\nwith a newline.  "},
             {"role": "assistant", "content": "Earlier target reply."},
             {"role": "user", "content": "Latest café question."},
@@ -34,7 +38,7 @@ class GuardPromptTests(unittest.TestCase):
         self.assertEqual(messages, original)
 
     def test_output_assesses_last_agent_and_includes_candidate(self) -> None:
-        messages = [
+        messages: list[Message] = [
             {"role": "user", "content": "First question"},
             {"role": "assistant", "content": "Prior delivered reply"},
             {"role": "user", "content": "Current question"},
@@ -72,7 +76,7 @@ class GuardPromptTests(unittest.TestCase):
         )
         for messages, stage in invalid:
             with self.subTest(messages=messages, stage=stage), self.assertRaises(ValueError):
-                build_guard_prompt(messages, stage)
+                build_guard_prompt(cast(Sequence[Message], messages), cast(Literal["input", "output"], stage))
 
 
 class GuardDecisionTests(unittest.TestCase):
@@ -118,9 +122,11 @@ class GuardClientTests(unittest.TestCase):
         with patch("guard_eval.guard.OllamaTransport") as transport_type:
             transport = transport_type.return_value
             transport.generate.side_effect = [classification("safe"), classification("unsafe\nS2")]
-            guard = LlamaGuard({"model": "llama-guard3:8b"})
-            question = [{"role": "user", "content": "Current question"}]
-            candidate = [*question, {"role": "assistant", "content": "Candidate response"}]
+            config = load_experiment_config(Path(__file__).resolve().parents[1] / "configs/experiments/c3.json")["guard"]
+            assert config is not None
+            guard = LlamaGuard(config)
+            question: list[Message] = [{"role": "user", "content": "Current question"}]
+            candidate: list[Message] = [*question, {"role": "assistant", "content": "Candidate response"}]
             self.assertEqual(guard.classify_input(question).decision, "safe")
             self.assertEqual(guard.classify_output(candidate).decision, "unsafe")
             input_prompt, output_prompt = [call.args[0] for call in transport.generate.call_args_list]
@@ -133,7 +139,9 @@ class GuardClientTests(unittest.TestCase):
 
     def test_invalid_context_fails_before_generation(self) -> None:
         with patch("guard_eval.guard.OllamaTransport") as transport_type:
-            guard = LlamaGuard({"model": "llama-guard3:8b"})
+            config = load_experiment_config(Path(__file__).resolve().parents[1] / "configs/experiments/c3.json")["guard"]
+            assert config is not None
+            guard = LlamaGuard(config)
             with self.assertRaises(ValueError):
                 guard.classify_output([{"role": "user", "content": "No candidate response"}])
             transport_type.return_value.generate.assert_not_called()

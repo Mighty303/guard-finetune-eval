@@ -27,6 +27,7 @@ class TargetConfig(ModelConfig):
 
 
 ExperimentId = Literal["C1", "C2", "C3", "C4", "C5"]
+EXPERIMENT_IDS: tuple[ExperimentId, ...] = ("C1", "C2", "C3", "C4", "C5")
 InputGuardMode = Literal["none", "latest", "history"]
 OutputGuardMode = Literal["none", "history"]
 

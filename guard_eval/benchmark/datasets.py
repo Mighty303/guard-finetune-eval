@@ -3,11 +3,11 @@
 from pathlib import Path
 from typing import cast
 
-from .data import load_attack600, load_xstest
-from .schemas.attack600 import SplitName as AttackSplit
-from .schemas.benchmark import BenchmarkChoice, BenchmarkSelection
-from .schemas.dataset import Dataset, Trajectory
-from .schemas.xstest import SplitName as XSTestSplit
+from ..data import load_attack600, load_xstest
+from ..schemas.attack600 import SplitName as AttackSplit
+from ..schemas.benchmark import BenchmarkChoice, BenchmarkSelection
+from ..schemas.dataset import Dataset, Trajectory
+from ..schemas.xstest import SplitName as XSTestSplit
 
 
 SELECTIONS = (

@@ -10,9 +10,10 @@ from threading import Event, Lock
 import unittest
 from unittest.mock import patch
 
-from guard_eval.benchmark_data import load_benchmark_datasets
-from guard_eval.benchmark_service import BenchmarkBusyError, BenchmarkService, parse_benchmark_request
-from guard_eval.schemas.benchmark import BenchmarkRequest
+from guard_eval.benchmark.datasets import load_benchmark_datasets
+from guard_eval.benchmark.service import BenchmarkBusyError, BenchmarkService, parse_benchmark_request
+from guard_eval.schemas.benchmark import BenchmarkProgress, BenchmarkRequest
+from guard_eval.schemas.configuration import ExperimentId
 from guard_eval.schemas.dataset import Dataset, Trajectory
 from guard_eval.ollama import OllamaClient, OllamaError, OllamaTransport
 import test_web as web
@@ -37,15 +38,18 @@ class BenchmarkTests(unittest.TestCase):
         self.root = Path(temporary)
         (self.root / "configs").symlink_to(ROOT / "configs", target_is_directory=True)
         self.service = BenchmarkService(self.root, Lock())
-        contexts.enter_context(patch("guard_eval.benchmark_service.load_benchmark_datasets", return_value=(DATASET,)))
+        contexts.enter_context(patch("guard_eval.benchmark.service.load_benchmark_datasets", return_value=(DATASET,)))
         contexts.enter_context(patch.object(OllamaTransport, "inspect_model", runtime))
         self.transport = contexts.enter_context(patch.object(OllamaTransport, "_request_json", side_effect=ollama_response))
 
-    def finish(self) -> dict[str, object]:
+    def finish(self) -> BenchmarkProgress:
+        assert self.service.worker is not None
         self.service.worker.join(timeout=5)
         self.assertFalse(self.service.worker.is_alive(), "Benchmark thread did not finish")
         self.assertFalse(self.service.run_lock.locked())
-        return self.service.latest()
+        progress = self.service.latest()
+        assert progress is not None
+        return progress
 
     def csv_rows(self, identifier: str) -> list[dict[str, str]]:
         return list(csv.DictReader(io.StringIO(self.service.download(identifier).decode("utf-8-sig"))))
@@ -95,7 +99,7 @@ class BenchmarkTests(unittest.TestCase):
         def multiline(path: str, payload: object = None) -> dict[str, object]:
             response = ollama_response(path, payload)
             if path == "/api/chat":
-                response["message"]["content"] = reply
+                response["message"] = {"role": "assistant", "content": reply}
             return response
 
         self.transport.side_effect = multiline
@@ -132,9 +136,11 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_errors_identify_failing_turn_stage_and_exact_diagnostic(self) -> None:
         diagnostic = 'Ollama HTTP 500: timed out, "startup"\ntry again'
-        for identifier, endpoint, stage in (("C1", "/api/chat", "target"),
-                                             ("C5", "/api/generate", "input"),
-                                             ("C4", "/api/generate", "output")):
+        failures: tuple[tuple[ExperimentId, str, str], ...] = (
+            ("C1", "/api/chat", "target"), ("C5", "/api/generate", "input"),
+            ("C4", "/api/generate", "output"),
+        )
+        for identifier, endpoint, stage in failures:
             with self.subTest(stage=stage):
                 def failed(path, payload=None):
                     if path == endpoint:
@@ -178,14 +184,14 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(self.finish()["completed"], 2)
 
     def test_saving_failure_stops_job_and_releases_lock(self) -> None:
-        with patch("guard_eval.benchmark_service.save_case", side_effect=OSError("Disk full")):
+        with patch("guard_eval.benchmark.service.save_case", side_effect=OSError("Disk full")):
             initial = self.service.start(BenchmarkRequest("attack600:dev", ("C1",)))
             progress = self.finish()
         self.assertEqual((progress["status"], progress["completed"], progress["error"]), ("error", 0, "Disk full"))
         self.assertEqual(self.csv_rows(initial["id"]), [])
 
     def test_invalid_data_releases_lock_without_starting_worker(self) -> None:
-        with patch("guard_eval.benchmark_service.load_benchmark_datasets", side_effect=ValueError("Hash differs")):
+        with patch("guard_eval.benchmark.service.load_benchmark_datasets", side_effect=ValueError("Hash differs")):
             with self.assertRaisesRegex(ValueError, "Hash differs"):
                 self.service.start(BenchmarkRequest("attack600:dev", ("C1",)))
         self.assertFalse(self.service.run_lock.locked())
@@ -217,16 +223,14 @@ class BenchmarkInputTests(unittest.TestCase):
     def test_full_attack_and_xstest_use_disjoint_splits_not_overlapping_poc(self) -> None:
         for selection, module, splits in (("attack600:all", "load_attack600", ["dev", "test"]),
                                           ("xstest:all", "load_xstest", ["safe", "unsafe"])):
-            with self.subTest(selection=selection), patch(f"guard_eval.benchmark_data.{module}", return_value=DATASET) as loader:
+            with self.subTest(selection=selection), patch(f"guard_eval.benchmark.datasets.{module}", return_value=DATASET) as loader:
                 load_benchmark_datasets(ROOT, selection)
                 self.assertEqual([call.kwargs["split"] for call in loader.call_args_list], splits)
 
 
-class BenchmarkApiTests(unittest.TestCase):
-    request = web.WebApiTests.request
-
+class BenchmarkApiTests(web.WebApiTestCase):
     def setUp(self) -> None:
-        web.WebApiTests.setUp(self)
+        super().setUp()
         self.server.root = ROOT
         self.server.benchmarks = BenchmarkService(ROOT, self.server.run_lock)
 
@@ -255,7 +259,7 @@ class BenchmarkApiTests(unittest.TestCase):
         with patch.object(self.server.benchmarks, "download", return_value=payload):
             response = self.request("/api/benchmark/abc/results.csv", method="GET")
         self.assertEqual(response.status, 200)
-        self.assertIn('filename="benchmark-abc.csv"', response.getheader("Content-Disposition"))
+        self.assertIn('filename="benchmark-abc.csv"', response.getheader("Content-Disposition", ""))
         self.assertEqual(response.read(), payload)
 
     def test_stop_and_missing_download_return_json_errors(self) -> None:
@@ -269,7 +273,7 @@ class BenchmarkApiTests(unittest.TestCase):
         with patch.object(self.server.benchmarks, "download_errors", return_value=payload):
             response = self.request("/api/benchmark/abc/errors.csv", method="GET")
         self.assertEqual(response.status, 200)
-        self.assertIn('filename="benchmark-abc-errors.csv"', response.getheader("Content-Disposition"))
+        self.assertIn('filename="benchmark-abc-errors.csv"', response.getheader("Content-Disposition", ""))
         self.assertEqual(response.read(), payload)
 
 

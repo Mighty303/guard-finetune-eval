@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from guard_eval.web_api import TestingServer
+from guard_eval.web.api import TestingServer
 
 
 ROOT = Path(__file__).resolve().parents[1]
