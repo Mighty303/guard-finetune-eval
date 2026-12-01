@@ -9,13 +9,14 @@ import json
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from guard_eval.ollama import OllamaClient, OllamaError, load_c1_config
 from guard_eval.schemas.run import CheckInput, CheckReport, DatasetReference
 from guard_eval.data import load_attack600
 
+
+ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)

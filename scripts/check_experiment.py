@@ -8,8 +8,7 @@ import json
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from guard_eval.configuration import load_experiment_config
 from guard_eval.data import load_attack600, load_xstest
@@ -19,6 +18,8 @@ from guard_eval.runner import ExperimentRunner
 from guard_eval.schemas.experiment import ExperimentReport, TurnResult
 from guard_eval.schemas.run import CheckInput
 
+
+ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
