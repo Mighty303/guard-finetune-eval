@@ -12,6 +12,18 @@ export interface BenchmarkRequest {
   configurations: ConfigurationId[];
 }
 
+export interface BenchmarkCaseError {
+  dataset: string;
+  split: string;
+  configuration: ConfigurationId;
+  example_id: string;
+  status: 'error' | 'interrupted';
+  turn: number | null;
+  stage: 'setup' | 'input' | 'target' | 'output' | 'conversation';
+  error: string;
+  report_file: string;
+}
+
 export interface BenchmarkProgress extends BenchmarkRequest {
   id: string;
   status: 'running' | 'stopping' | 'complete' | 'stopped' | 'error';
@@ -21,6 +33,7 @@ export interface BenchmarkProgress extends BenchmarkRequest {
   completed: number;
   blocked: number;
   errors: number;
+  case_errors: BenchmarkCaseError[];
   current_configuration: ConfigurationId | null;
   current_example: string | null;
   current_turn: number;

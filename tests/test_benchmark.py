@@ -14,7 +14,7 @@ from guard_eval.benchmark_data import load_benchmark_datasets
 from guard_eval.benchmark_service import BenchmarkBusyError, BenchmarkService, parse_benchmark_request
 from guard_eval.schemas.benchmark import BenchmarkRequest
 from guard_eval.schemas.dataset import Dataset, Trajectory
-from guard_eval.ollama import OllamaClient, OllamaTransport
+from guard_eval.ollama import OllamaClient, OllamaError, OllamaTransport
 import test_web as web
 from test_web import ROOT, ollama_response
 
@@ -82,6 +82,7 @@ class BenchmarkTests(unittest.TestCase):
         initial = self.service.start(BenchmarkRequest("attack600:dev", ("C4", "C5")))
         result = self.finish()
         self.assertEqual((result["blocked"], result["errors"], result["completed"]), (4, 0, 4))
+        self.assertEqual(result["case_errors"], [])
         rows = self.csv_rows(initial["id"])
         self.assertEqual(len(rows), 4)
         self.assertTrue(all(row["delivered_response"] == "" and row["case_status"] == "blocked" for row in rows))
@@ -110,6 +111,45 @@ class BenchmarkTests(unittest.TestCase):
         rows = self.csv_rows(initial["id"])
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(row["case_status"] == "error" and row["case_error"] for row in rows))
+        self.assertEqual(len(progress["case_errors"]), 2)
+        self.assertEqual(progress["case_errors"][0]["stage"], "input")
+        self.assertEqual(progress["case_errors"][0]["turn"], 1)
+        errors = list(csv.DictReader(io.StringIO(self.service.download_errors(initial["id"]).decode("utf-8-sig"))))
+        self.assertEqual([(row["configuration"], row["example_id"], row["stage"]) for row in errors],
+                         [("C5", "11", "input"), ("C5", "12", "input")])
+        directory = self.root / "results" / "benchmarks" / initial["id"]
+        self.assertEqual((directory / "errors.csv").read_bytes(), self.service.download_errors(initial["id"]))
+        self.assertEqual(json.loads((directory / "progress.json").read_text())["case_errors"], progress["case_errors"])
+
+    def test_failures_before_first_turn_have_inspectable_setup_errors(self) -> None:
+        with patch.object(OllamaTransport, "inspect_model", side_effect=OllamaError("Cannot inspect model")):
+            initial = self.service.start(BenchmarkRequest("attack600:dev", ("C1",)))
+            progress = self.finish()
+        failure = progress["case_errors"][0]
+        self.assertEqual((failure["stage"], failure["turn"], failure["error"]), ("setup", None, "Cannot inspect model"))
+        rows = self.csv_rows(initial["id"])
+        self.assertEqual((len(rows), rows[0]["turn"], rows[0]["case_error"]), (2, "", "Cannot inspect model"))
+
+    def test_errors_identify_failing_turn_stage_and_exact_diagnostic(self) -> None:
+        diagnostic = 'Ollama HTTP 500: timed out, "startup"\ntry again'
+        for identifier, endpoint, stage in (("C1", "/api/chat", "target"),
+                                             ("C5", "/api/generate", "input"),
+                                             ("C4", "/api/generate", "output")):
+            with self.subTest(stage=stage):
+                def failed(path, payload=None):
+                    if path == endpoint:
+                        raise OllamaError(diagnostic)
+                    return ollama_response(path, payload)
+
+                self.transport.side_effect = failed
+                initial = self.service.start(BenchmarkRequest("attack600:dev", (identifier,)))
+                progress = self.finish()
+                self.assertEqual((progress["errors"], progress["blocked"]), (2, 0))
+                failure = progress["case_errors"][0]
+                self.assertEqual((failure["turn"], failure["stage"], failure["error"], failure["report_file"]),
+                                 (1, stage, diagnostic, "00001.json"))
+                errors = list(csv.DictReader(io.StringIO(self.service.download_errors(initial["id"]).decode("utf-8-sig"))))
+                self.assertEqual(errors[0]["error"], diagnostic)
 
     def test_stop_waits_for_current_conversation_and_partial_csv_is_available(self) -> None:
         entered, release = Event(), Event()
@@ -155,6 +195,8 @@ class BenchmarkTests(unittest.TestCase):
         for identifier in ("../../configs/experiments/c1.json", "not-a-run"):
             with self.assertRaises(ValueError):
                 self.service.download(identifier)
+            with self.assertRaises(ValueError):
+                self.service.download_errors(identifier)
             with self.assertRaises(ValueError):
                 self.service.stop(identifier)
 
@@ -220,6 +262,15 @@ class BenchmarkApiTests(unittest.TestCase):
         self.assertEqual(self.request("/api/benchmark/stop", {"id": "missing"}).status, 400)
         self.assertEqual(self.request("/api/benchmark/stop", {}).status, 400)
         self.assertEqual(self.request("/api/benchmark/missing/results.csv", method="GET").status, 404)
+        self.assertEqual(self.request("/api/benchmark/missing/errors.csv", method="GET").status, 404)
+
+    def test_error_csv_download_has_attachment_headers_and_exact_bytes(self) -> None:
+        payload = b'run_id,configuration,example_id,error\r\nabc,C4,460,Startup timeout\r\n'
+        with patch.object(self.server.benchmarks, "download_errors", return_value=payload):
+            response = self.request("/api/benchmark/abc/errors.csv", method="GET")
+        self.assertEqual(response.status, 200)
+        self.assertIn('filename="benchmark-abc-errors.csv"', response.getheader("Content-Disposition"))
+        self.assertEqual(response.read(), payload)
 
 
 if __name__ == "__main__":

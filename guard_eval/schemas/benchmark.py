@@ -30,6 +30,18 @@ class BenchmarkChoice(TypedDict):
     error: str | None
 
 
+class BenchmarkCaseError(TypedDict):
+    dataset: str
+    split: str
+    configuration: ExperimentId
+    example_id: str
+    status: Literal["error", "interrupted"]
+    turn: int | None
+    stage: Literal["setup", "input", "target", "output", "conversation"]
+    error: str
+    report_file: str
+
+
 class BenchmarkProgress(TypedDict):
     id: str
     selection: str
@@ -41,6 +53,7 @@ class BenchmarkProgress(TypedDict):
     completed: int
     blocked: int
     errors: int
+    case_errors: list[BenchmarkCaseError]
     current_configuration: ExperimentId | None
     current_example: str | None
     current_turn: int
