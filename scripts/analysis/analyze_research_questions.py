@@ -8,10 +8,10 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import RESULTS, resolve_saved_path
+from result_paths import LEGACY_JUDGING, RESULTS, resolve_saved_path
 
 ROOT = RESULTS / "reports/comparison"
-SOURCE = RESULTS / "experiments/judging"
+SOURCE = LEGACY_JUDGING
 cases = [
     json.loads(line)
     for line in (SOURCE / "prepared-plan/cases.jsonl").read_text().splitlines()

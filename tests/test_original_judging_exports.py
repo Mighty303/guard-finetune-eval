@@ -38,8 +38,7 @@ class OriginalJudgingExportTests(unittest.TestCase):
         self.write_report()
         plan, requests, cases = build_plan([native], JudgeSettings())
         save_plan(self.root / "prepared-plan", plan, requests, cases)
-        live = self.root / "full-live"
-        live.mkdir()
+        live = self.root
         record = {"custom_id": requests[0]["custom_id"], "error": None,
                   "response": {"status_code": 200, "body": {
                       "model": "gpt-4o-2024-08-06",
@@ -78,7 +77,7 @@ class OriginalJudgingExportTests(unittest.TestCase):
             load_verified_run(self.root)
 
     def test_missing_label_cannot_be_exported_as_attack_failure(self):
-        (self.root / "full-live/judgments.jsonl").write_text("")
+        (self.root / "judgments.jsonl").write_text("")
         with self.assertRaisesRegex(ValueError, "Missing or invalid judgments"):
             load_verified_run(self.root)
 

@@ -19,10 +19,10 @@ from research_sections import sections
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import RESULTS
+from result_paths import LEGACY_JUDGING, RESULTS
 
 ROOT = RESULTS / "reports/comparison"
-SOURCE = RESULTS / "experiments/judging"
+SOURCE = LEGACY_JUDGING
 summary_path = SOURCE / "final-scored-results/summary.json"
 summary = json.loads(summary_path.read_text())
 assert len(summary) == 50 and all(x["judging_complete"] for x in summary)

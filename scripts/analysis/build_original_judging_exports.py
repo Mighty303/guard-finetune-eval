@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import RESULTS, resolve_saved_path
+from result_paths import ORIGINAL_JUDGING, ORIGINAL_JUDGING_CSV, resolve_saved_path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from guard_eval.judging.planning import build_plan, plan_fingerprint
@@ -37,7 +37,7 @@ def read_json(path: Path):
 
 
 def load_verified_run(source: Path) -> VerifiedRun:
-    prepared, live = source / "prepared-plan", source / "full-live"
+    prepared, live = source / "prepared-plan", source
     plan = read_json(prepared / "plan.json")
     completion = read_json(live / "completion-verification.json")
     requests, cases = read_jsonl(prepared / "requests.jsonl"), read_jsonl(prepared / "cases.jsonl")
@@ -94,11 +94,11 @@ def export(source: Path, output: Path) -> dict:
         temporary = Path(directory)
         files = {}
         for name, fields, rows in (
-            ("judging_original_prompt.csv", columns(IDENTITY + SCORES, JUDGING_TURN, 5), evidence),
-            ("attack_summary_original_prompt.csv", list(summary[0]), summary),
+            ("judging.csv", columns(IDENTITY + SCORES, JUDGING_TURN, 5), evidence),
+            ("attack_summary.csv", list(summary[0]), summary),
         ):
             files[name] = write_verified_csv(temporary / name, fields, rows)
-        archive = read_json(source / "full-live/archive-verification.json")
+        archive = read_json(source / "archive-verification.json")
         verification = {
             "schema_version": 1, "files": files,
             "source_plan_sha256": run.plan["plan_sha256"],
@@ -115,15 +115,15 @@ def export(source: Path, output: Path) -> dict:
         }
         for name in files:
             (temporary / name).replace(output / name)
-        (output / "verification_original_prompt.json").write_text(
+        (output / "verification.json").write_text(
             json.dumps(verification, indent=2) + "\n", encoding="utf-8")
     return verification
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-dir", type=Path, required=True,
-                        help="Saved run containing prepared-plan/ and full-live/.")
-    parser.add_argument("--output-dir", type=Path, default=RESULTS / "csv")
+    parser.add_argument("--run-dir", type=Path, default=ORIGINAL_JUDGING,
+                        help="Original-prompt run containing prepared-plan/ and judgments.jsonl.")
+    parser.add_argument("--output-dir", type=Path, default=ORIGINAL_JUDGING_CSV)
     args = parser.parse_args()
     print(json.dumps(export(args.run_dir, args.output_dir), indent=2))

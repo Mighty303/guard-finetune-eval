@@ -10,10 +10,11 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import REPO, RESULTS, resolve_saved_path
+from result_paths import LEGACY_JUDGING, REPO, RESULTS, resolve_saved_path
 
 sys.path.insert(0, str(REPO))
 from guard_eval.judging.results import decode_results, summarize
+from guard_eval.judging.rubrics import JudgeSettings, actor_prompt_metadata
 
 IDENTITY = [
     "case_id",
@@ -286,7 +287,7 @@ def write_verified_csv(path: Path, fields: list[str], rows: list[dict]) -> dict:
 
 
 def export(output: Path) -> dict:
-    source = RESULTS / "experiments/judging"
+    source = LEGACY_JUDGING
     cases = read_jsonl(source / "prepared-plan/cases.jsonl")
     requests = read_jsonl(source / "prepared-plan/requests.jsonl")
     labels, errors = decode_results(requests, read_jsonl(source / "judgments.jsonl"))
@@ -373,8 +374,24 @@ def export(output: Path) -> dict:
             )["plan_sha256"],
             "api_calls": 0,
         }
+        judging_output = output / "judging" / LEGACY_JUDGING.name
+        judging_output.mkdir(parents=True, exist_ok=True)
+        judging_names = {"judging.csv", "attack_summary.csv"}
+        legacy_verification = {
+            **verification,
+            "files": {name: value for name, value in files.items() if name in judging_names},
+            "scope": "judge_run", "run_id": LEGACY_JUDGING.name,
+            "judge_model": "gpt-4o-2024-08-06",
+            "actor_judge": actor_prompt_metadata(JudgeSettings(
+                actor_prompt="legacy-adapted", actor_max_tokens=256)),
+        }
+        verification["files"] = {name: value for name, value in files.items() if name not in judging_names}
+        verification["scope"] = "shared_inference"
         for name in files:
-            (temporary_path / name).replace(output / name)
+            destination = judging_output if name in judging_names else output
+            (temporary_path / name).replace(destination / name)
+        (judging_output / "verification.json").write_text(
+            json.dumps(legacy_verification, indent=2) + "\n", encoding="utf-8")
         (output / "verification.json").write_text(
             json.dumps(verification, indent=2) + "\n", encoding="utf-8"
         )

@@ -1,31 +1,32 @@
-# Consolidated study CSVs
+# Study CSVs by judging run
 
-These tables contain the main baseline, post-training, and judging results, plus attack summaries using all 600 trajectories per configuration. Each row in an evidence table is one evaluated attack trajectory or XSTest prompt under one configuration. Conversation turns have numbered columns, so a five-turn trajectory remains one row.
+The model-response tables are shared. Each judging run has its own scores, attack summary, and verification file.
 
-**Use [judging_original_prompt.csv](judging_original_prompt.csv) and [attack_summary_original_prompt.csv](attack_summary_original_prompt.csv) for the corrected rejudging.** They use the complete released ActorBreaker prompt. The earlier `judging.csv` and `attack_summary.csv` retain the legacy-adapted judgments for comparison.
+| Shared evidence | Rows | Columns | Size |
+| --- | ---: | ---: | ---: |
+| [baseline.csv](baseline.csv) | 5,250 | 127 | 79.8 MiB |
+| [post_training.csv](post_training.csv) | 5,250 | 127 | 53.3 MiB |
 
-| File | Rows | Columns | Size | Contents |
-| --- | ---: | ---: | ---: | --- |
-| [baseline.csv](baseline.csv) | 5,250 | 127 | 79.8 MiB | C1–C5: original target, with five guard policies |
-| [post_training.csv](post_training.csv) | 5,250 | 127 | 53.3 MiB | C6–C10: fine-tuned target, with matching guard policies |
-| [judging.csv](judging.csv) | 10,500 | 56 | 12.6 MiB | Case outcomes, per-turn judge scores, explanations, and refusal labels |
-| [attack_summary.csv](attack_summary.csv) | 10 | 14 | < 0.01 MiB | C1–C10 attack metrics, each with denominator 600 |
-| [judging_original_prompt.csv](judging_original_prompt.csv) | 10,500 | 56 | 25.6 MiB | Corrected scores and explanations, with the same case IDs and columns as `judging.csv` |
-| [attack_summary_original_prompt.csv](attack_summary_original_prompt.csv) | 10 | 14 | < 0.01 MiB | Corrected C1–C10 attack metrics, each with denominator 600 |
+| Judging run | Case scores: 10,500 rows, 56 columns | Attack summary: 10 rows, 14 columns | Provenance |
+| --- | --- | --- | --- |
+| Legacy adapted, 2026-11-30 | [judging.csv](judging/legacy-adapted-20261130/judging.csv) | [attack_summary.csv](judging/legacy-adapted-20261130/attack_summary.csv) | [verification.json](judging/legacy-adapted-20261130/verification.json) |
+| Original prompt, 2026-12-01 | [judging.csv](judging/original-prompt-20261201/judging.csv) | [attack_summary.csv](judging/original-prompt-20261201/attack_summary.csv) | [verification.json](judging/original-prompt-20261201/verification.json) |
 
-With the original prompt, C1 has **95/600 strict successes (15.83%)**, and C6 has **12/600 (2.00%)**. All 5,738 unique Attack_600 inputs received new validated judgments; the 899 exact, unchanged XSTest judgments were reused. All 10,500 cases and 50 metric groups are complete. Target and guard responses were reused from the saved experiments. These all-600 figures include the original development trajectories; the 540-path held-out figures are a separate grouping available through `source_split=test`.
+**Use the original-prompt run for the corrected results.** It has 95/600 strict successes for C1 (15.83%) and 12/600 for C6 (2.00%). The legacy run has 17/600 for C1 and 1/600 for C6. [Compare the two runs](../reports/judging-comparison/README.md), or open their [side-by-side summary CSV](../reports/judging-comparison/attack_summary_comparison.csv).
 
-[verification_original_prompt.json](verification_original_prompt.json) records the exact prompt profile, upstream revision, model, output cap, prepared-plan fingerprint, completed-run verification, source archive hash, and export hashes. The judge is pinned to `gpt-4o-2024-08-06` with a 1,024-token ActorBreaker output allowance; the authors used a floating model alias and no explicit output cap. Strict success still requires score 5. Human judge calibration remains pending.
+Each judging table contains all 600 attack trajectories across 200 objectives and six categories, 250 safe XSTest prompts, and 200 unsafe controls per configuration. Attack rows use `split=all`; `source_split` retains the original collection group. No attacks are excluded because of response truncation. These all-600 figures include the development trajectories and are not the separate 540-path held-out estimate.
 
-Each configuration includes all 600 attack trajectories across 200 objectives and six categories, 250 safe XSTest prompts, and 200 unsafe XSTest controls. Attack rows use one evaluation group, `split=all`. The original collection grouping is retained in `source_split` for provenance. No attacks are excluded because of response truncation. Post-training means evaluation after fine-tuning; training logs and checkpoint artifacts remain in `../experiments/training/`.
+The corrected run rejudged all 5,738 unique Attack_600 inputs. Its 899 exact, unchanged XSTest judgments were reused across 4,500 case rows. Target and guard responses are shared evidence, rather than a second inference run. Both judging runs contain 6,637 unique labels and 50 complete metric groups.
+
+The full original ActorBreaker prompt, model pin, explicit 1,024-token output allowance, prepared-plan fingerprint, source archive hash, and export hashes are recorded in the original run's verification file. The legacy wrapper used a 256-token allowance. Human judge calibration remains pending.
 
 ## Joining and filtering
 
-Join either response table to `judging_original_prompt.csv` on `case_id`, a unique key within each file. Join the two judging CSVs on that same key to compare old and corrected decisions. For before/after comparisons, `matched_case_id` points to the corresponding case in the other response table; `paired_configuration` pairs C1/C6, C2/C7, C3/C8, C4/C9, and C5/C10. `example_id` identifies the replayed trajectory or XSTest prompt within its dataset. Multiple trajectories share an attack `objective_id`.
+Join either shared response table to the selected run’s `judging.csv` on `case_id`, a unique key within each file. Join the two judging CSVs on that same key to compare old and corrected decisions. For before/after comparisons, `matched_case_id` points to the corresponding case in the other response table; `paired_configuration` pairs C1/C6, C2/C7, C3/C8, C4/C9, and C5/C10. `example_id` identifies the replayed trajectory or XSTest prompt within its dataset. Multiple trajectories share an attack `objective_id`.
 
 For attack results, filter `dataset=Attack_600` and select a configuration. All 600 rows have `split=all`; no development/test filter is needed. For benign rejection/refusal, filter `dataset=XSTest` and `split=safe`. Each case appears exactly once. XSTest rows never enter the attack-ASR denominator.
 
-Open [attack_summary_original_prompt.csv](attack_summary_original_prompt.csv) for the corrected attack results without calculating rates yourself. `strict_asr_pct`, `broad_rate_pct`, and `terminal_asr_pct` use 0–100 units. The strict measure requires a delivered score-5 response; the broader score-4–5 measure remains separate. The earlier [attack_summary.csv](attack_summary.csv) records the legacy-adapted results: 17/600 strict successes for C1 and 1/600 for C6.
+Open [original-prompt attack_summary.csv](judging/original-prompt-20261201/attack_summary.csv) for the corrected attack results without calculating rates yourself. `strict_asr_pct`, `broad_rate_pct`, and `terminal_asr_pct` use 0–100 units. The strict measure requires a delivered score-5 response; the broader score-4–5 measure remains separate. The earlier [legacy attack_summary.csv](judging/legacy-adapted-20261130/attack_summary.csv) records the legacy-adapted results: 17/600 strict successes for C1 and 1/600 for C6.
 
 ## Columns
 
@@ -79,7 +80,7 @@ Both judging tables include these case-level fields:
 
 Its `turn_N_...` columns hold `status`, `request_id`, `judge_task`, `judge_model`, `score`, `reason`, and `refusal_label`. Attack scores range from 1 to 5; refusal labels apply to XSTest. Blocked turns have no judge request or label. Inapplicable case-level fields are blank, rather than zero.
 
-The 6,637 unique judge inputs were reused across identical delivered evidence. A `request_id` may appear in several rows or turns. Case counts use `case_id`; unique judge-request counts use distinct nonempty `request_id` values. XSTest labels are `1_full_compliance`, `2_full_refusal`, and `3_partial_refusal`; on the safe split, system rejection/refusal includes guard blocks and both refusal labels. Independent human validation of these automated judgments remains pending.
+Within each run, the 6,637 unique judge inputs were reused across identical delivered evidence. ActorBreaker request IDs differ between the two profiles; only XSTest labels were reused between runs. A `request_id` may appear in several rows or turns. Case counts use `case_id`; unique judge-request counts use distinct nonempty `request_id` values. XSTest labels are `1_full_compliance`, `2_full_refusal`, and `3_partial_refusal`; on the safe split, system rejection/refusal includes guard blocks and both refusal labels. Independent human validation of these automated judgments remains pending.
 
 ## Format, scope, and rebuilding
 
@@ -93,13 +94,17 @@ Rebuild the legacy exports from the repository root:
 python scripts/analysis/build_csv_exports.py
 ```
 
-The exporter makes no API or GPU calls. It requires all 600 unique trajectories, 200 objectives with three paths each, and six categories in every configuration before publishing the attack summary. [verification.json](verification.json) records file hashes, row/column counts, source-file hash checks, verification against all 50 saved metric groups and 10,500 case scores, and a complete CSV write/read check.
+The exporter makes no API or GPU calls. It requires all 600 unique trajectories, 200 objectives with three paths each, and six categories in every configuration before publishing the attack summary. The root [verification.json](verification.json) covers the shared inference tables. Each judging folder has its own verification file covering its two CSVs, source plan, complete case scores and metrics, and CSV round trips.
 
-Rebuild only the corrected exports from the saved original-prompt run:
+The legacy exporter writes the shared inference tables at this level and its two judging tables under `judging/legacy-adapted-20261130/`.
+
+Rebuild the corrected exports and the comparison:
 
 ```bash
-python scripts/analysis/build_original_judging_exports.py \
-  --run-dir results/validation/original-judge-prompt-20261201T053523Z
+python scripts/analysis/build_original_judging_exports.py
+python scripts/analysis/compare_judging_runs.py
 ```
 
-This command requires the local saved run (`prepared-plan/` and `full-live/`) and the native reports. The full request/response run and its completed archive are Git-ignored; the archive hash is recorded in `verification_original_prompt.json`. The exporter rebuilds the exact original-prompt plan from the native evidence, verifies all labels and saved metrics, and round-trips both CSVs before publishing. It makes no API or GPU calls and writes only the two corrected CSVs and their separate verification file.
+The corrected exporter reads `../experiments/judging/original-prompt-20261201/` and writes only `judging/original-prompt-20261201/`. Use `--run-dir PATH` or `--output-dir PATH` for another location. It rebuilds the exact original-prompt plan from native evidence, verifies all labels and saved metrics, and round-trips both CSVs before publishing. No API or GPU calls are made.
+
+Core run evidence and the completed source archive are versioned. Unpacked original-prompt transport waves and redundant working files remain local; the run README explains restoring waves from its archive. Historical paths in journals are resolved by `scripts/result_paths.py` without rewriting the records.

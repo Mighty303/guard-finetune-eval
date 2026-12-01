@@ -11,11 +11,11 @@ import unicodedata
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import RESULTS, SNAPSHOTS, resolve_saved_path
+from result_paths import LEGACY_JUDGING, RESULTS, SNAPSHOTS, resolve_saved_path
 
 ROOT = RESULTS / "validation/judge-review"
 TEMPLATES = Path(__file__).resolve().parent / "templates/judge-review"
-ORIGINAL = RESULTS / "experiments/judging"
+ORIGINAL = LEGACY_JUDGING
 PILOT = RESULTS / "validation/response-length"
 COMMIT = "3149db7f60f84d7e70075b5a3d75f84b196f5184"
 

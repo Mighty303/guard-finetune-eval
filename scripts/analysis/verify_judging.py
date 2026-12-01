@@ -12,9 +12,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from result_paths import RESULTS, SNAPSHOTS, resolve_saved_path
+from result_paths import LEGACY_JUDGING, SNAPSHOTS, resolve_saved_path
 
-ROOT = RESULTS / "experiments/judging"
+ROOT = LEGACY_JUDGING
 sys.path.insert(0, str(SNAPSHOTS / "judging"))
 from guard_eval.judging.planning import plan_fingerprint  # noqa: E402
 from guard_eval.judging.results import decode_results, summarize  # noqa: E402
