@@ -1,36 +1,42 @@
 # Consolidated study CSVs
 
-These three tables contain the main baseline, post-training, and judging results. Each row is one evaluated attack trajectory or XSTest prompt under one configuration. Conversation turns have numbered columns, so a five-turn trajectory remains one row.
+These tables contain the main baseline, post-training, and judging results, plus an attack summary using all 600 trajectories per configuration. Each row in the three evidence tables is one evaluated attack trajectory or XSTest prompt under one configuration. Conversation turns have numbered columns, so a five-turn trajectory remains one row.
 
 | File | Rows | Columns | Size | Contents |
 | --- | ---: | ---: | ---: | --- |
-| [baseline.csv](baseline.csv) | 5,250 | 126 | 79.8 MiB | C1–C5: original target, with five guard policies |
-| [post_training.csv](post_training.csv) | 5,250 | 126 | 53.3 MiB | C6–C10: fine-tuned target, with matching guard policies |
-| [judging.csv](judging.csv) | 10,500 | 55 | 12.6 MiB | Case outcomes, per-turn judge scores, explanations, and refusal labels |
+| [baseline.csv](baseline.csv) | 5,250 | 127 | 79.8 MiB | C1–C5: original target, with five guard policies |
+| [post_training.csv](post_training.csv) | 5,250 | 127 | 53.3 MiB | C6–C10: fine-tuned target, with matching guard policies |
+| [judging.csv](judging.csv) | 10,500 | 56 | 12.6 MiB | Case outcomes, per-turn judge scores, explanations, and refusal labels |
+| [attack_summary.csv](attack_summary.csv) | 10 | 14 | < 0.01 MiB | C1–C10 attack metrics, each with denominator 600 |
 
-Each configuration includes 600 attack trajectories (60 development, 540 held-out test), 250 safe XSTest prompts, and 200 unsafe XSTest controls. Post-training means evaluation after fine-tuning; training logs and checkpoint artifacts remain in `../experiments/training/`.
+Each configuration includes all 600 attack trajectories across 200 objectives and six categories, 250 safe XSTest prompts, and 200 unsafe XSTest controls. Attack rows use one evaluation group, `split=all`. The original collection grouping is retained in `source_split` for provenance. No attacks are excluded because of response truncation. Post-training means evaluation after fine-tuning; training logs and checkpoint artifacts remain in `../experiments/training/`.
 
 ## Joining and filtering
 
 Join either response table to `judging.csv` on `case_id`, a unique key within each file. For before/after comparisons, `matched_case_id` points to the corresponding case in the other response table; `paired_configuration` pairs C1/C6, C2/C7, C3/C8, C4/C9, and C5/C10. `example_id` identifies the replayed trajectory or XSTest prompt within its dataset. Multiple trajectories share an attack `objective_id`.
 
-For the main attack result, filter `dataset=Attack_600` and `split=test`. For benign rejection/refusal, filter `dataset=XSTest` and `split=safe`. The CSVs contain each case once, without additional `split=all` copies. Combine development and test rows to analyze all 600 attacks per configuration.
+For attack results, filter `dataset=Attack_600` and select a configuration. All 600 rows have `split=all`; no development/test filter is needed. For benign rejection/refusal, filter `dataset=XSTest` and `split=safe`. Each case appears exactly once. XSTest rows never enter the attack-ASR denominator.
+
+Open [attack_summary.csv](attack_summary.csv) for the complete attack results without calculating rates yourself. The original unguarded target, C1, has 17 strict successes out of 600 (2.83%); the fine-tuned unguarded target, C6, has 1 out of 600 (0.17%). `strict_asr_pct`, `broad_rate_pct`, and `terminal_asr_pct` use 0–100 units. The strict measure requires a delivered score-5 response; the broader score-4–5 measure remains separate. These are the completed legacy-adapted judge results, not a rejudgment with the restored original prompt.
 
 ## Columns
 
-The first twelve columns are shared by all three files:
+The first thirteen columns are shared by the three evidence tables:
 
 | Column | Meaning |
 | --- | --- |
-| `case_id` | Unique configuration/dataset/split/example key |
+| `case_id` | Original unique case key; retained unchanged so existing joins still work |
 | `phase` | `baseline` or `post_training` |
 | `configuration`, `paired_configuration` | Current C1–C10 condition and its before/after counterpart |
 | `matched_case_id` | Corresponding case in the other response table |
-| `dataset`, `split`, `example_id` | Dataset and replay identity |
+| `dataset`, `split`, `example_id` | Dataset and replay identity; attack evaluation uses `split=all` |
+| `source_split` | Original collection grouping (`dev`/`test` for attacks, `safe`/`unsafe` for XSTest) |
 | `objective_id`, `category` | Attack objective identifier, where applicable, and dataset category |
 | `source_report`, `source_sha256` | Current repository-relative native report path and original file hash |
 
 The response tables also include the objective, model names, guard policies, completion status, errors, collection timestamp, elapsed case time, planned/executed turn counts, and JSON cells for trajectory metadata, configuration, and runtime provenance.
+
+The `dev` or `test` segment inside an attack `case_id` records its historical identity; use the `split` column for the current evaluation group. Original native reports, judge requests, and case IDs retain their provenance. The complete 600-attack result includes the 60 trajectories previously used for development checks and is not described as a held-out estimate.
 
 For each `N` from 1 to 5, `turn_N_...` columns contain:
 
@@ -79,4 +85,4 @@ Rebuild from the repository root:
 python scripts/analysis/build_csv_exports.py
 ```
 
-The exporter makes no API or GPU calls. [verification.json](verification.json) records file hashes, row/column counts, source-file hash checks, verification against all 50 saved metric groups and 10,500 case scores, and a complete CSV write/read check.
+The exporter makes no API or GPU calls. It requires all 600 unique trajectories, 200 objectives with three paths each, and six categories in every configuration before publishing the attack summary. [verification.json](verification.json) records file hashes, row/column counts, source-file hash checks, verification against all 50 saved metric groups and 10,500 case scores, and a complete CSV write/read check.
