@@ -7,9 +7,11 @@ This package groups dataclasses, TypedDicts, and type aliases by domain. Each de
 | [dataset.py](dataset.py) | Shared `Dataset` container and evaluation `Trajectory` |
 | [attack600.py](attack600.py) | Attack_600 source records, preparation config, summaries, manifests, and split aliases |
 | [xstest.py](xstest.py) | XSTest source prompts, preparation config, summaries, manifests, and split aliases |
-| [configuration.py](configuration.py) | C1, target, guard, and generation configuration |
+| [configuration.py](configuration.py) | Model profiles, experiment policies, resolved settings, and legacy C1 configuration |
 | [conversation.py](conversation.py) | Chat messages, Ollama requests, runtime metadata, and generation results |
-| [run.py](run.py) | Selected inputs, dataset provenance, and saved check reports |
+| [run.py](run.py) | Selected inputs, dataset provenance, and legacy C1 reports |
+| [guard.py](guard.py) | Parsed guard decisions with raw classification generations |
+| [experiment.py](experiment.py) | Per-turn moderation, delivered conversations, runtime metadata, and experiment reports |
 
 Import definitions from their domain module:
 

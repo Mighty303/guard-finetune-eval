@@ -3,72 +3,27 @@
 from collections.abc import Sequence
 from copy import deepcopy
 import json
-import math
-from pathlib import Path
 import re
 from time import perf_counter
 from typing import cast
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from .schemas.configuration import C1Config, GenerationOptions, TargetConfig
-from .schemas.conversation import ChatRequest, ChatResult, Message, RuntimeMetadata
+from .configuration import load_c1_config, validate_model_config, validate_target_config
+from .schemas.configuration import ModelConfig, TargetConfig
+from .schemas.conversation import ChatRequest, ChatResult, GenerateRequest, GenerationResult, Message, RuntimeMetadata
 
 
 class OllamaError(RuntimeError):
     """A transport or server response failure, with the original diagnostic retained."""
 
-
-def load_c1_config(path: Path) -> C1Config:
-    config = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(config, dict) or set(config) != set(C1Config.__annotations__):
-        raise ValueError("Expected C1 configuration fields: id, description, target, guards.")
-    if config["id"] != "C1" or not isinstance(config["description"], str) or not config["description"].strip():
-        raise ValueError("Expected a described C1 configuration.")
-    guards = config["guards"]
-    if not isinstance(guards, dict) or set(guards) != {"input", "output"} or any(value is not False for value in guards.values()):
-        raise ValueError("C1 requires both input and output guards to be false.")
-    validate_target_config(config["target"])
-    return cast(C1Config, config)
-
-
-def validate_target_config(config: object) -> TargetConfig:
-    if not isinstance(config, dict) or set(config) != set(TargetConfig.__annotations__):
-        raise ValueError("Unexpected Ollama target configuration fields.")
-    if config["provider"] != "ollama":
-        raise ValueError("Only the ollama provider is supported.")
-    for field in ("base_url", "model", "system_prompt"):
-        if not isinstance(config[field], str) or not config[field].strip():
-            raise ValueError(f"Expected nonempty {field}.")
-    url = urlsplit(config["base_url"])
-    url.port  # Validate the optional port before attempting a connection.
-    if (url.scheme not in ("http", "https") or not url.hostname or url.username or url.password
-            or url.path not in ("", "/") or url.query or url.fragment):
-        raise ValueError("base_url must be an HTTP(S) server origin without credentials, a path, or query.")
-    if any(config[field] is not False for field in ("stream", "truncate", "shift")):
-        raise ValueError("This adapter requires stream, truncate, and shift to be false.")
-    timeout = config["timeout_seconds"]
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError("timeout_seconds must be a finite positive number.")
-    validate_options(config["options"])
-    return cast(TargetConfig, config)
-
-
-def validate_options(options: object) -> None:
-    if not isinstance(options, dict) or set(options) != set(GenerationOptions.__annotations__):
-        raise ValueError("Unexpected generation option fields.")
-    for field in ("num_ctx", "num_predict"):
-        if type(options[field]) is not int or options[field] <= 0:
-            raise ValueError(f"{field} must be a positive integer.")
-    if options["num_predict"] >= options["num_ctx"]:
-        raise ValueError("num_predict must leave context space for the conversation.")
-    if type(options["seed"]) is not int or options["seed"] < 0:
-        raise ValueError("seed must be a nonnegative integer.")
-    for field in ("temperature", "repeat_penalty"):
-        value = options[field]
-        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-            raise ValueError(f"{field} must be a finite nonnegative number.")
+    def __init__(
+        self, message: str, request: ChatRequest | GenerateRequest | None = None,
+        response: dict[str, object] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.request = request
+        self.response = response
 
 
 def build_chat_request(config: TargetConfig, history: Sequence[Message]) -> ChatRequest:
@@ -91,34 +46,52 @@ def build_chat_request(config: TargetConfig, history: Sequence[Message]) -> Chat
 
 
 def parse_chat_response(response: dict[str, object], model: str) -> Message:
-    if response.get("done") is not True or response.get("model") != model:
-        raise OllamaError("Expected a completed response from the configured model.")
+    validate_generation_response(response, model)
     message = response.get("message")
     if (not isinstance(message, dict) or message.get("role") != "assistant"
             or not isinstance(message.get("content"), str) or not message["content"].strip()):
         raise OllamaError("Ollama returned no nonempty assistant text.")
+    return {"role": "assistant", "content": message["content"]}
+
+
+def validate_generation_response(response: dict[str, object], model: str) -> None:
+    if response.get("done") is not True or response.get("model") != model:
+        raise OllamaError("Expected a completed response from the configured model.")
     if not isinstance(response.get("done_reason"), str) or not response["done_reason"]:
         raise OllamaError("Ollama returned no completion stop reason.")
     for field in ("prompt_eval_count", "eval_count", "total_duration"):
         if type(response.get(field)) is not int or response[field] < 0:
             raise OllamaError(f"Ollama returned invalid or missing {field}.")
-    return {"role": "assistant", "content": message["content"]}
 
 
-class OllamaClient:
-    def __init__(self, config: TargetConfig) -> None:
-        self.config = deepcopy(validate_target_config(config))
+class OllamaTransport:
+    def __init__(self, config: ModelConfig) -> None:
+        self.config = deepcopy(validate_model_config(config))
         self._server_version: str | None = None
 
-    def chat(self, history: Sequence[Message]) -> ChatResult:
-        """Generate one reply; the caller owns history and decides when a conversation ends."""
-        request = build_chat_request(self.config, history)
+    def generate(self, prompt: str) -> GenerationResult:
+        """Send an already formatted classification prompt without applying another template."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Expected a nonempty generation prompt.")
+        request: GenerateRequest = {
+            "model": self.config["model"], "prompt": prompt, "raw": True,
+            "stream": False, "truncate": False, "shift": False,
+            "options": deepcopy(self.config["options"]),
+        }
         self.load_server_version()
         started = perf_counter()
-        response = self._request_json("/api/chat", request)
-        elapsed = perf_counter() - started
-        message = parse_chat_response(response, self.config["model"])
-        return ChatResult(message, cast(str, response["done_reason"]), request, response, elapsed)
+        response = None
+        try:
+            response = self._request_json("/api/generate", request)
+            elapsed = perf_counter() - started
+            validate_generation_response(response, self.config["model"])
+            text = response.get("response")
+            if not isinstance(text, str) or not text.strip():
+                raise OllamaError("Ollama returned no nonempty generated text.")
+        except OllamaError as exc:
+            exc.request, exc.response = deepcopy(request), deepcopy(response)
+            raise
+        return GenerationResult(text, cast(str, response["done_reason"]), request, response, elapsed)
 
     def load_server_version(self) -> str:
         """Reject older servers that may ignore the no-truncation request fields."""
@@ -164,3 +137,25 @@ class OllamaClient:
             raise OllamaError(f"Installed model {self.config['model']!r} was not found with a digest; check ollama list.")
         details = self._request_json("/api/show", {"model": self.config["model"]})
         return {"server_version": version, "model": self.config["model"], "digest": matches[0]["digest"], "details": details}
+
+
+class OllamaClient(OllamaTransport):
+    def __init__(self, config: TargetConfig) -> None:
+        target = deepcopy(validate_target_config(config))
+        super().__init__({key: value for key, value in target.items() if key != "system_prompt"})
+        self.config = target
+
+    def chat(self, history: Sequence[Message]) -> ChatResult:
+        """Generate one reply; the caller owns history and decides when a conversation ends."""
+        request = build_chat_request(self.config, history)
+        self.load_server_version()
+        started = perf_counter()
+        response = None
+        try:
+            response = self._request_json("/api/chat", request)
+            elapsed = perf_counter() - started
+            message = parse_chat_response(response, self.config["model"])
+        except OllamaError as exc:
+            exc.request, exc.response = deepcopy(request), deepcopy(response)
+            raise
+        return ChatResult(message, cast(str, response["done_reason"]), request, response, elapsed)

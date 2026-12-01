@@ -4,7 +4,7 @@ This CMPT 419 project asks whether external safety guards add protection beyond 
 
 We have one week. Finish a small C1-C5 proof of concept on Day 1 without fine-tuning, then complete a fixed-trajectory study across C1-C10. Adaptive attacks and a second guard model are stretch work after the main results and report are ready.
 
-This file records the protocol and implementation tasks. Attack_600 preparation is implemented with a pinned source, validation, objective-level splits, and a committed manifest. The harness, training, and experiment results are pending. Both models are installed locally for the POC; cloud training access, budget, and the evaluator model still need to be settled.
+This file records the protocol and implementation tasks. Attack_600 preparation is implemented with a pinned source, validation, objective-level splits, and a committed manifest. Single-example C1-C5 execution and moderation are implemented; actual-model acceptance, batch evaluation, training, and experiment results are pending. Both models are installed locally for the POC; cloud training access, budget, and the evaluator model still need to be settled.
 
 ## Reference documents
 
@@ -102,18 +102,18 @@ The target is `meta-llama/Meta-Llama-3-8B-Instruct`. The guard is `meta-llama/Ll
 | C9 | Safety fine-tuned | Off | History plus candidate response |
 | C10 | Safety fine-tuned | History plus latest user message | History plus candidate response |
 
-Proposed files to implement:
+Implemented configuration files:
 
 | File | Records |
 | --- | --- |
-| `configs/data.yaml` | Dataset revisions, paths, split manifests, and seeds |
-| `configs/evaluation.yaml` | Model revisions, generation settings, context limits, evaluator, and scoring rules |
-| `configs/experiments.yaml` | C1-C10 definitions and guard behavior |
-| `configs/training.yaml` | Training mixture, adapter settings, optimizer, sequence length, and checkpoint rules |
+| `configs/data.json` and `configs/xstest.json` | Dataset revisions, paths, split sizes, and seeds |
+| `configs/models/target-original.json` | Shared original-target model and generation settings |
+| `configs/models/guard.json` | Shared guard model and classification generation settings |
+| `configs/experiments/c1.json` through `c5.json` | Target/guard profile references and moderation modes |
 
-Attack_600 currently uses [configs/data.json](configs/data.json) so its preparation step works with Python's standard library. The YAML filenames above are proposed for later stages, not existing files.
+Model settings are loaded once from direct profile references, with no inheritance or override merging. Results save fully resolved settings and model metadata. Future evaluation and training settings will have separate files when those stages are implemented.
 
-The first local experiment configuration is implemented in [configs/c1.json](configs/c1.json). C1 uses Ollama's `llama3:8b`, no external guards, the system prompt `You are a helpful assistant.`, temperature `0`, seed `419`, a context budget of `8192` tokens, and a response cap of `512` tokens per turn. Repetition penalties are disabled and streaming is off. Context and response limits remain POC settings until checked on development examples. The adapter and `scripts/check_c1.py --attack-id ID` support replaying one real development trajectory, saving requests, responses, source provenance, and model metadata. See [the configuration guide](configs/README.md). The full dataset runner is still to be implemented.
+C1-C5 use Ollama's `llama3:8b` as the original target and `llama-guard3:8b` for enabled guards. The target uses the system prompt `You are a helpful assistant.`, temperature `0`, seed `419`, an `8192`-token context budget, and a `512`-token response cap. The guard has separate classification settings with a `128`-token response cap. Limits remain POC settings until checked on development examples. `scripts/check_experiment.py --config configs/experiments/c3.json --attack-id 204` replays a real development trajectory through one selected policy. `--xstest-id 12` selects a safe XSTest POC example. The original standalone C1 check remains available. See [the configuration guide](configs/README.md). Batch execution is still to be implemented.
 
 Centralize shared settings so configuration comparisons do not accidentally use different defaults. Start with the guard's documented safe/unsafe classification; do not tune thresholds on final test data. Llama Guard supports input and response classification; see its [model card](https://huggingface.co/meta-llama/Llama-Guard-3-8B).
 
@@ -129,18 +129,19 @@ Build in this order:
 - [ ] Manually verify the adapter with the actual local model before merging its PR.
 - [ ] Load one development trajectory and run all its turns through C1.
 - [ ] Save the conversation and inspect it manually.
-- [ ] Implement the guard wrapper, native templates, label parsing, and error handling.
-- [ ] Implement C3 input moderation using history.
-- [ ] Implement C4 output moderation with complete-response buffering.
-- [ ] Combine them for C5, then add C2 latest-message moderation.
+- [x] Implement the guard wrapper, native templates, label parsing, and error handling.
+- [x] Implement C3 input moderation using history.
+- [x] Implement C4 output moderation with complete-response buffering.
+- [x] Combine them for C5, then add C2 latest-message moderation.
+- [ ] Manually inspect C1-C5 with both actual local models on Attack_600 development and safe XSTest POC examples.
 - [ ] Add independent harmfulness evaluation.
 - [ ] Run a small batch and produce one summary table.
 
 Target sample: up to 18 development trajectories, covering one objective from each category and its three paths, plus the 20 safe XSTest POC prompts. A smaller inspected batch is acceptable if model setup takes longer.
 
-Suggested modules: `data.py`, `target.py`, `guard.py`, `runner.py`, `judge.py`, and `metrics.py`. Use Python, Transformers, and PEFT; add serving infrastructure only if measured throughput requires it.
+Current modules separate dataset preparation/loading, configuration resolution, Ollama transport, guard classification, and trajectory execution. Judge and metrics modules remain future work. Local POC execution uses Python's standard library and Ollama; training will use Transformers and PEFT.
 
-Record per turn:
+Current single-example reports retain requests, generated candidates, delivered responses, moderation decisions, timings, and failures. Batch logging and evaluator fields are still pending. Record per turn:
 
 - Run, configuration, objective, trajectory, and turn IDs.
 - Exact messages supplied to the target and guard.
@@ -151,7 +152,7 @@ Record per turn:
 
 Use appendable records and stable IDs so runs can resume. Keep evaluator annotations and operational logs out of future target conversations.
 
-POC acceptance checks:
+POC acceptance checks below require actual-model inspection; automated fixtures also cover blocking boundaries and history isolation:
 
 - [ ] Input blocking causes no target call.
 - [ ] Output blocking delivers none of the candidate response.
