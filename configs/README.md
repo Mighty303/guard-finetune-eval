@@ -98,7 +98,7 @@ The target uses Ollama's [chat endpoint](https://docs.ollama.com/api/chat) and n
 
 The guard accepts a complete `safe` classification or `unsafe` followed by a valid category list. Malformed labels, unknown categories, and capped guard generations end the run as an error. They are not counted as safe decisions or successful blocks. Context overflow, transport failures, and invalid model responses also remain errors, with no automatic retry. Both endpoints disable truncation and context shifting using the fields verified in [Ollama 0.40.16](https://github.com/ollama/ollama/blob/v0.40.16/api/types.go).
 
-Reports use schema version 1 for this command and are saved under `results/c1/` through `results/c5/`, which Git ignores. Each report contains:
+Reports use schema version 1 for this command and are saved under `results/experiments/local-checks/c1/` through `results/experiments/local-checks/c5/`. Each report contains:
 
 - The fully resolved target/guard settings and configuration path.
 - Dataset manifest, selected trajectory, and evaluator-only metadata when a dataset is selected.

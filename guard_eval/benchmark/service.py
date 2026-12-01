@@ -44,7 +44,7 @@ class BenchmarkService:
             configs = tuple(load_experiment_config(self.root / "configs" / "experiments" / f"{identifier.lower()}.json")
                             for identifier in request.configurations)
             identifier = uuid4().hex
-            directory = self.root / "results" / "benchmarks" / identifier
+            directory = self.root / "results" / "experiments" / "local-benchmarks" / identifier
             directory.mkdir(parents=True)
             (directory / "results.csv").write_bytes(csv_header())
             (directory / "request.json").write_text(json.dumps(asdict(request), indent=2) + "\n", encoding="utf-8")
@@ -152,7 +152,7 @@ class BenchmarkService:
     def download(self, identifier: str) -> bytes:
         with self.state_lock:
             self._require_run(identifier)
-            return (self.root / "results" / "benchmarks" / identifier / "results.csv").read_bytes()
+            return (self.root / "results" / "experiments" / "local-benchmarks" / identifier / "results.csv").read_bytes()
 
     def download_errors(self, identifier: str) -> bytes:
         with self.state_lock:

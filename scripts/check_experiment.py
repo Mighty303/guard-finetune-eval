@@ -39,7 +39,7 @@ def main() -> int:
         target = OllamaClient(config["target"])
         guard = None if config["guard"] is None else LlamaGuard(config["guard"])
         runner = ExperimentRunner(config, target, guard)
-        output = args.output or ROOT / "results" / config["id"].lower() / f'{started.strftime("%Y%m%dT%H%M%S.%fZ")}.json'
+        output = args.output or ROOT / "results/experiments/local-checks" / config["id"].lower() / f'{started.strftime("%Y%m%dT%H%M%S.%fZ")}.json'
         output.parent.mkdir(parents=True, exist_ok=True)
         stream = output.open("x", encoding="utf-8")
     except (OSError, ValueError) as exc:

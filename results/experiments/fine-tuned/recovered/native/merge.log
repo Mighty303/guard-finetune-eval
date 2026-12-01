@@ -1,0 +1,30 @@
+{"stage": "verify_adapter", "pid": 65, "updated_at": "2026-11-29T05:57:19.261870+00:00"}
+{"stage": "load_original_fp32", "pid": 65, "updated_at": "2026-11-29T05:57:49.890067+00:00"}
+Loading checkpoint shards:   0%|          | 0/4 [00:00<?, ?it/s]Loading checkpoint shards:  25%|██▌       | 1/4 [00:02<00:08,  2.94s/it]Loading checkpoint shards:  50%|█████     | 2/4 [00:04<00:04,  2.00s/it]Loading checkpoint shards:  75%|███████▌  | 3/4 [00:05<00:01,  1.71s/it]Loading checkpoint shards: 100%|██████████| 4/4 [00:05<00:00,  1.16s/it]Loading checkpoint shards: 100%|██████████| 4/4 [00:05<00:00,  1.49s/it]
+We detected that you are passing `past_key_values` as a tuple and this is deprecated and will be removed in v4.43. Please use an appropriate `Cache` class (https://huggingface.co/docs/transformers/v4.41.3/en/internal/generation_utils#transformers.Cache)
+{"stage": "merge_fp32", "pid": 65, "updated_at": "2026-11-29T05:58:03.143501+00:00", "adapter_logit_max_change": 10.221076011657715}
+{"stage": "export_bf16", "pid": 65, "updated_at": "2026-11-29T05:58:37.790400+00:00"}
+[2026-11-29 05:59:03,034] [INFO] [real_accelerator.py:203:get_accelerator] Setting ds_accelerator to cuda (auto detect)
+df: /root/.triton/autotune: No such file or directory
+[93m [WARNING] [0m async_io requires the dev libaio .so object and headers but these were not found.
+[93m [WARNING] [0m async_io: please install the libaio-dev package with apt
+[93m [WARNING] [0m If libaio is already installed (perhaps from source), try setting the CFLAGS and LDFLAGS environment variables to where it can be found.
+/workspace/xtuner-training-venv/lib/python3.10/site-packages/deepspeed/runtime/zero/linear.py:49: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input, weight, bias=None):
+/workspace/xtuner-training-venv/lib/python3.10/site-packages/deepspeed/runtime/zero/linear.py:67: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad_output):
+{"stage": "verify_bf16_reload", "pid": 65, "updated_at": "2026-11-29T05:59:34.697349+00:00"}
+Loading checkpoint shards:   0%|          | 0/4 [00:00<?, ?it/s]Loading checkpoint shards:  25%|██▌       | 1/4 [00:00<00:00,  5.83it/s]Loading checkpoint shards:  50%|█████     | 2/4 [00:00<00:00,  5.94it/s]Loading checkpoint shards:  75%|███████▌  | 3/4 [00:00<00:00,  6.05it/s]Loading checkpoint shards: 100%|██████████| 4/4 [00:00<00:00,  6.73it/s]
+{"stage": "failed", "pid": 65, "updated_at": "2026-11-29T05:59:52.536012+00:00", "error_type": "AssertionError"}
+Traceback (most recent call last):
+  File "/workspace/results/gpu-postft-20261129/merge.py", line 64, in <module>
+    try:main()
+  File "/workspace/results/gpu-postft-20261129/merge.py", line 58, in main
+    torch.testing.assert_close(reloaded,expected,rtol=0,atol=0)
+  File "/workspace/xtuner-training-venv/lib/python3.10/site-packages/torch/testing/_comparison.py", line 1524, in assert_close
+    raise error_metas[0].to_error(msg)
+AssertionError: Tensor-likes are not equal!
+
+Mismatched elements: 329966 / 513024 (64.3%)
+Greatest absolute difference: 0.326171875 at index (0, 3, 88277)
+Greatest relative difference: 2968.272705078125 at index (0, 3, 93026)

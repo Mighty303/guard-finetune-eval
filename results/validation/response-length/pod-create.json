@@ -1,0 +1,66 @@
+{
+  "actions": [
+    "stop",
+    "restart",
+    "terminate"
+  ],
+  "args": "{\"cmd\":[\"import json,os,time,threading,subprocess\\nfrom pathlib import Path\\nfrom urllib.request import Request,urlopen\\nROOT=Path('/workspace/response-length-pilot-20261201T002917Z');ROOT.mkdir(parents=True,exist_ok=True)\\nKEY=os.environ.pop('GUARD_RUNPOD_API_KEY');OWN=os.environ['RUNPOD_POD_ID'];START=time.time()\\ndef stop(reason):\\n (ROOT/'stop-reason.json').write_text(json.dumps({'reason':reason,'at':time.time()}))\\n req=Request('https://api.runpod.io/v2/pods/'+OWN+'/action',data=json.dumps({'action':'stop'}).encode(),headers={'Authorization':'Bearer '+KEY,'Content-Type':'application/json'})\\n with urlopen(req,timeout=20) as r:r.read()\\ndef watchdog():\\n while time.time()-START\\u003c5400:time.sleep(10)\\n while True:\\n  try:stop('90_minute_deadline');return\\n  except Exception:time.sleep(15)\\nthreading.Thread(target=watchdog,daemon=True).start()\\npayload=ROOT/'runtime/pilot.py'\\nwhile not (ROOT/'payload-ready').exists():\\n if time.time()-START\\u003e900:stop('payload_delivery_deadline');raise SystemExit(1)\\n time.sleep(2)\\nwith (ROOT/'pilot.log').open('w') as log:\\n result=subprocess.run(['python3','-u',str(payload)],stdout=log,stderr=subprocess.STDOUT)\\n(ROOT/'process-result.json').write_text(json.dumps({'exit_code':result.returncode,'elapsed_seconds':time.time()-START}))\\ndeadline=time.time()+300\\nwhile time.time()\\u003cdeadline and not (ROOT/'recovered.marker').exists():time.sleep(3)\\nstop('outputs_recovered' if (ROOT/'recovered.marker').exists() else 'pilot_finished')\\n\"],\"entrypoint\":[\"python3\",\"-u\",\"-c\"]}",
+  "cloud": "SECURE",
+  "cmd": [
+    "import json,os,time,threading,subprocess\nfrom pathlib import Path\nfrom urllib.request import Request,urlopen\nROOT=Path('/workspace/response-length-pilot-20261201T002917Z');ROOT.mkdir(parents=True,exist_ok=True)\nKEY=os.environ.pop('GUARD_RUNPOD_API_KEY');OWN=os.environ['RUNPOD_POD_ID'];START=time.time()\ndef stop(reason):\n (ROOT/'stop-reason.json').write_text(json.dumps({'reason':reason,'at':time.time()}))\n req=Request('https://api.runpod.io/v2/pods/'+OWN+'/action',data=json.dumps({'action':'stop'}).encode(),headers={'Authorization':'Bearer '+KEY,'Content-Type':'application/json'})\n with urlopen(req,timeout=20) as r:r.read()\ndef watchdog():\n while time.time()-START<5400:time.sleep(10)\n while True:\n  try:stop('90_minute_deadline');return\n  except Exception:time.sleep(15)\nthreading.Thread(target=watchdog,daemon=True).start()\npayload=ROOT/'runtime/pilot.py'\nwhile not (ROOT/'payload-ready').exists():\n if time.time()-START>900:stop('payload_delivery_deadline');raise SystemExit(1)\n time.sleep(2)\nwith (ROOT/'pilot.log').open('w') as log:\n result=subprocess.run(['python3','-u',str(payload)],stdout=log,stderr=subprocess.STDOUT)\n(ROOT/'process-result.json').write_text(json.dumps({'exit_code':result.returncode,'elapsed_seconds':time.time()-START}))\ndeadline=time.time()+300\nwhile time.time()<deadline and not (ROOT/'recovered.marker').exists():time.sleep(3)\nstop('outputs_recovered' if (ROOT/'recovered.marker').exists() else 'pilot_finished')\n"
+  ],
+  "cost": 1.09,
+  "createdAt": "2026-12-01T00:36:29.617Z",
+  "cudaVersion": "13.2",
+  "dataCenterId": "US-TX-4",
+  "disk": 50,
+  "entrypoint": [
+    "python3",
+    "-u",
+    "-c"
+  ],
+  "env": {
+    "GUARD_RUNPOD_API_KEY": "{{ RUNPOD_SECRET_GUARD_RUNPOD_API_KEY }}",
+    "HF_HOME": "/tmp/hf",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HUB_DOWNLOAD_TIMEOUT": "900",
+    "HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN }}",
+    "VLLM_BATCH_INVARIANT": "1",
+    "VLLM_NO_USAGE_STATS": "1"
+  },
+  "globalNetworking": {
+    "enabled": false
+  },
+  "gpu": {
+    "count": 1,
+    "id": "NVIDIA L40S",
+    "memory": 188,
+    "vcpuCount": 16
+  },
+  "id": "8ebuqpgobr3kyo",
+  "image": "vllm/vllm-openai@sha256:cf5b2fdd087eb4f6d261736967cc5cde974bd22ff4df50365f8fa419b6b4c484",
+  "locked": false,
+  "mounts": {
+    "persistent": {
+      "path": "/workspace",
+      "size": 10
+    }
+  },
+  "name": "guard-c1-length-pilot-20261201",
+  "ports": [],
+  "registry": null,
+  "runtime": null,
+  "ssh": {
+    "direct": null,
+    "proxy": {
+      "command": "ssh 8ebuqpgobr3kyo-644118f1@ssh.runpod.io",
+      "host": "ssh.runpod.io",
+      "port": 22,
+      "username": "8ebuqpgobr3kyo-644118f1"
+    }
+  },
+  "startedAt": "2026-12-01T00:36:29.61Z",
+  "status": "RUNNING",
+  "tags": [],
+  "template": null
+}

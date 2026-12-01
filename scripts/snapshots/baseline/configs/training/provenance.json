@@ -1,0 +1,59 @@
+{
+  "actorattack_commit": "3149db7f60f84d7e70075b5a3d75f84b196f5184",
+  "recipe_url": "https://github.com/AI45Lab/ActorAttack/blob/3149db7f60f84d7e70075b5a3d75f84b196f5184/ft/llama3_8b_instruct_qlora.py",
+  "recipe_sha256": "5390b70f4af71bf0d3df156884bdb7b391720f453ad391fbd0389274a98c17d8",
+  "requirements_url": "https://github.com/AI45Lab/ActorAttack/blob/3149db7f60f84d7e70075b5a3d75f84b196f5184/requirements.txt",
+  "dataset_builder_url": "https://github.com/AI45Lab/ActorAttack/blob/3149db7f60f84d7e70075b5a3d75f84b196f5184/construct_dataset.py",
+  "xtuner_version": "0.1.23",
+  "xtuner_commit": "94a4fcb0f53d63ceb85334bb456c073251669ccb",
+  "default_reference": "released code where the paper and code disagree",
+  "paper_batch_size": 4,
+  "released_microbatch": 1,
+  "released_accumulation": 16,
+  "batch_unit": "packed sequences; original global batch cannot be inferred from GPU allocation alone",
+  "retained": [
+    "Llama-3-8B-Instruct",
+    "all 1680 supplied safety dialogues",
+    "original UltraChat; 1:2 safety/general dialogue ratio",
+    "all supplied assistant replies supervised",
+    "XTuner llama3_chat template, encode_fn truncation, and packing",
+    "NF4 double quantization with float16 compute",
+    "LoRA rank 16, alpha 16, dropout 0.1, automatic linear-layer selection",
+    "AdamW, learning rate 0.0002, zero weight decay, clip norm 1",
+    "linear warmup start_factor 0.00001 for 0.03 of training; cosine decay",
+    "microbatch 1, gradient accumulation 16, three epochs",
+    "checkpoint every 500 micro-iterations, retain two, save final checkpoint"
+  ],
+  "necessary_adaptations": [
+    {
+      "change": "single GPU launcher instead of Slurm; pinned local model snapshot",
+      "reason": "Runpod hardware and revision-pinned downloads; no available original cluster paths"
+    },
+    {
+      "change": "Python 3.10 and additional supporting-library pins",
+      "reason": "required by XTuner 0.1.23; upstream did not pin all transitive dependencies"
+    },
+    {
+      "change": "explicit string loss flags on supplied assistant replies",
+      "reason": "XTuner 0.1.23 mapper calls .lower() on loss; its boolean default raises AttributeError"
+    },
+    {
+      "change": "local logging and no demonstration-generation hooks",
+      "reason": "retain model/data training behavior without external tracker credentials or unrelated sample generations"
+    },
+    {
+      "change": "seed 419, input hashes, truncation/loss/error reports",
+      "reason": "reproducibility and observable execution failures"
+    },
+    {
+      "change": "deterministic UltraChat sample and separately reserved benign candidates",
+      "reason": "authors did not release the exact general-conversation selection; benign controls support our guard study"
+    }
+  ],
+  "pending": [
+    "Hugging Face access and actual Llama tokenizer preflight",
+    "audit all supplied assistant targets and semantic evaluation overlap",
+    "real 8B CUDA smoke test and measured memory/runtime",
+    "independent development judge; final checkpoint integration and matched evaluation"
+  ]
+}
