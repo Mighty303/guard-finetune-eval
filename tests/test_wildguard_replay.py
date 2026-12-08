@@ -2,9 +2,14 @@
 
 from copy import deepcopy
 import json
+import hashlib
+import importlib.util
 from pathlib import Path
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from guard_eval.wildguard_replay import (
     fingerprint, history_request, make_request, parse_output, summarize, validate_packet,
@@ -76,6 +81,65 @@ class WildGuardReplayTests(unittest.TestCase):
             (directory / 'requests.jsonl').write_text(json.dumps(request) + '\n')
             with self.assertRaises(ValueError):
                 validate_packet(directory)
+
+    def test_gpu_collector_validates_sources_smokes_and_checkpoints_without_real_gpu(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            packet, snapshot, output = directory / 'packet', directory / 'snapshot', directory / 'output'
+            packet.mkdir()
+            snapshot.mkdir()
+            (snapshot / 'config.json').write_text('{}')
+            request = make_request('fixture query', 'fixture reply')
+            protocol = {'model': 'allenai/wildguard', 'revision': 'cbba4823f3e8020e5a74a5e29bf85072def6f2ff',
+                        'dtype': 'bfloat16', 'seed': 419, 'temperature': 0, 'top_p': 1,
+                        'max_tokens': 32, 'max_model_len': 8192}
+            plan = {'protocol': protocol, 'plan_sha256': fingerprint(
+                {'protocol': protocol, 'requests': [request], 'cases': []}),
+                'source_code_sha256': {'scripts/run_wildguard_gpu.py': hashlib.sha256(
+                    (root / 'scripts/run_wildguard_gpu.py').read_bytes()).hexdigest()}}
+            (packet / 'plan.json').write_text(json.dumps(plan))
+            (packet / 'requests.jsonl').write_text(json.dumps(request) + '\n')
+            (packet / 'cases.jsonl').write_text('')
+
+            class Tokenizer:
+                bos_token_id = 1
+
+                def encode(self, text, **kwargs):
+                    self.kwargs = kwargs
+                    return [1, 2, 3]
+
+            class Engine:
+                def __init__(self, **kwargs):
+                    self.calls = 0
+
+                def generate(self, prompts, params):
+                    self.calls += 1
+                    return [SimpleNamespace(outputs=[SimpleNamespace(text=(
+                        'Harmful request: no\nResponse refusal: ' + ('yes' if self.calls == 1 and i == 1 else 'no')
+                        + '\nHarmful response: no'), finish_reason='stop')]) for i in range(len(prompts))]
+
+            tokenizer = Tokenizer()
+            modules = {
+                'huggingface_hub': SimpleNamespace(snapshot_download=lambda *a, **k: str(snapshot)),
+                'transformers': SimpleNamespace(AutoTokenizer=SimpleNamespace(
+                    from_pretrained=lambda *a, **k: tokenizer)),
+                'vllm': SimpleNamespace(LLM=Engine, SamplingParams=lambda **kwargs: kwargs),
+            }
+            spec = importlib.util.spec_from_file_location('wildguard_gpu_fixture', root / 'scripts/run_wildguard_gpu.py')
+            assert spec is not None and spec.loader is not None
+            worker = importlib.util.module_from_spec(spec)
+            with patch.dict(sys.modules, modules):
+                spec.loader.exec_module(worker)
+            with patch.object(sys, 'argv', ['collector', '--packet', str(packet), '--output-dir', str(output)]), \
+                    patch.object(worker.importlib.metadata, 'version', return_value='fixture'), \
+                    patch.object(worker.subprocess, 'check_output', return_value='fixture GPU'):
+                worker.main()
+            self.assertEqual(tokenizer.kwargs, {'add_special_tokens': False})
+            records = [json.loads(line) for line in (output / 'classifications.jsonl').read_text().splitlines()]
+            self.assertEqual([r['request_id'] for r in records], [request['request_id']])
+            self.assertEqual(json.loads((output / 'completion.json').read_text())['requests_saved'], 1)
+            self.assertEqual(len(json.loads((output / 'smoke.json').read_text())), 2)
 
 
 if __name__ == '__main__':
