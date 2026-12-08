@@ -12,7 +12,7 @@ import time
 
 from huggingface_hub import snapshot_download
 from transformers import AutoTokenizer
-from vllm import LLM, SamplingParams
+from vllm import LLM, SamplingParams  # pyright: ignore[reportMissingImports]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from guard_eval.wildguard_replay import INSTRUCTION, MODEL, REVISION, parse_output, save_json, validate_packet
