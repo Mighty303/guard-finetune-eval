@@ -61,3 +61,16 @@ The cloud bootstrap pins `protobuf==7.36.1` to match the generated SentencePiece
 code in the pinned vLLM image. The original image pairs SentencePiece 0.2.3 with
 Protobuf runtime 6.33.6, which fails tokenizer conversion before inference.
 The applied package versions are retained in `tokenizer-runtime.json`.
+
+The collector supports `--resume` only for an exact saved prefix ending at a full
+batch boundary. It checks the protocol, batch size, valid prior outputs, model
+and tokenizer hashes, and package versions; saved classifications are retained.
+The prior runtime and collector source are kept as recovery evidence.
+
+For unattended collection, configure the authenticated result port **at pod
+creation**. Editing a running pod's ports restarts its container. The result bridge
+serves an archive after collection finishes; the local client verifies its SHA256,
+extracts it, checks request coverage and summarizes the saved classifications.
+Only then does it acknowledge receipt. An explicitly enabled bridge may delete
+its own pod after that acknowledgment; otherwise the bootstrap stops compute.
+The original stop deadline remains active if transfer or verification fails.

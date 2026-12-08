@@ -91,15 +91,16 @@ class WildGuardReplayTests(unittest.TestCase):
             snapshot.mkdir()
             (snapshot / 'config.json').write_text('{}')
             request = make_request('fixture query', 'fixture reply')
+            second = make_request('second query', 'second reply')
             protocol = {'model': 'allenai/wildguard', 'revision': 'cbba4823f3e8020e5a74a5e29bf85072def6f2ff',
                         'dtype': 'bfloat16', 'seed': 419, 'temperature': 0, 'top_p': 1,
                         'max_tokens': 32, 'max_model_len': 8192}
             plan = {'protocol': protocol, 'plan_sha256': fingerprint(
-                {'protocol': protocol, 'requests': [request], 'cases': []}),
+                {'protocol': protocol, 'requests': [request, second], 'cases': []}),
                 'source_code_sha256': {'scripts/run_wildguard_gpu.py': hashlib.sha256(
                     (root / 'scripts/run_wildguard_gpu.py').read_bytes()).hexdigest()}}
             (packet / 'plan.json').write_text(json.dumps(plan))
-            (packet / 'requests.jsonl').write_text(json.dumps(request) + '\n')
+            (packet / 'requests.jsonl').write_text(json.dumps(request) + '\n' + json.dumps(second) + '\n')
             (packet / 'cases.jsonl').write_text('')
 
             class Tokenizer:
@@ -131,15 +132,32 @@ class WildGuardReplayTests(unittest.TestCase):
             worker = importlib.util.module_from_spec(spec)
             with patch.dict(sys.modules, modules):
                 spec.loader.exec_module(worker)
-            with patch.object(sys, 'argv', ['collector', '--packet', str(packet), '--output-dir', str(output)]), \
+            arguments = ['collector', '--packet', str(packet), '--output-dir', str(output), '--batch-size', '1']
+            with patch.object(sys, 'argv', arguments), \
                     patch.object(worker.importlib.metadata, 'version', return_value='fixture'), \
                     patch.object(worker.subprocess, 'check_output', return_value='fixture GPU'):
                 worker.main()
             self.assertEqual(tokenizer.kwargs, {'add_special_tokens': False})
             records = [json.loads(line) for line in (output / 'classifications.jsonl').read_text().splitlines()]
-            self.assertEqual([r['request_id'] for r in records], [request['request_id']])
-            self.assertEqual(json.loads((output / 'completion.json').read_text())['requests_saved'], 1)
+            self.assertEqual([r['request_id'] for r in records], [request['request_id'], second['request_id']])
+            self.assertEqual(json.loads((output / 'completion.json').read_text())['requests_saved'], 2)
             self.assertEqual(len(json.loads((output / 'smoke.json').read_text())), 2)
+            # Simulate an interruption after the first complete batch.
+            (output / 'classifications.jsonl').write_text(json.dumps(records[0]) + '\n')
+            (output / 'completion.json').unlink()
+            with patch.object(sys, 'argv', arguments + ['--resume']), \
+                    patch.object(worker.importlib.metadata, 'version', return_value='fixture'), \
+                    patch.object(worker.subprocess, 'check_output', return_value='fixture GPU'):
+                worker.main()
+            resumed = [json.loads(line) for line in (output / 'classifications.jsonl').read_text().splitlines()]
+            self.assertEqual(resumed[0], records[0])
+            self.assertEqual([r['request_id'] for r in resumed], [request['request_id'], second['request_id']])
+            self.assertEqual(json.loads((output / 'runtime.json').read_text())['resumed_from_records'], 1)
+            self.assertTrue((output / 'runtime-before-resume-1.json').exists())
+            resumed[0]['request_id'] = 'wrong-prefix'
+            (output / 'classifications.jsonl').write_text(json.dumps(resumed[0]) + '\n')
+            with patch.object(sys, 'argv', arguments + ['--resume']), self.assertRaises(ValueError):
+                worker.main()
 
 
 if __name__ == '__main__':

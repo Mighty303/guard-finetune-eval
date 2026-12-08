@@ -83,10 +83,11 @@ def main():
             raise TimeoutError('Packet arrival deadline.')
         time.sleep(2)
     state('collecting')
-    with (ROOT / 'collection.log').open('x') as log:
+    resume = ['--resume'] if (ROOT / 'run/runtime.json').exists() else []
+    with (ROOT / 'collection.log').open('a') as log:
         subprocess.run(['python3', '-u', str(PAYLOAD / 'scripts/run_wildguard_gpu.py'),
                         '--packet', str(PAYLOAD / 'packet'), '--output-dir', str(ROOT / 'run'),
-                        '--max-seconds', str(max(1, int(DEADLINE - time.time() - 180)))],
+                        '--max-seconds', str(max(1, int(DEADLINE - time.time() - 180))), *resume],
                        env=environment, check=True, stdout=log, stderr=subprocess.STDOUT,
                        timeout=max(1, DEADLINE - time.time() - 120))
     state('complete_waiting_for_retrieval')
