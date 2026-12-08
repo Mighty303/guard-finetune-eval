@@ -56,3 +56,8 @@ benign/refusal smoke tests, and flushes every inference batch to disk. It accept
 The collector is bounded by `--max-seconds` between batches; infrastructure must
 also have an independent stop deadline to bound download/loading or hung batches.
 Download and copy the results locally before stopping ephemeral storage.
+
+The cloud bootstrap pins `protobuf==7.36.1` to match the generated SentencePiece
+code in the pinned vLLM image. The original image pairs SentencePiece 0.2.3 with
+Protobuf runtime 6.33.6, which fails tokenizer conversion before inference.
+The applied package versions are retained in `tokenizer-runtime.json`.
