@@ -56,6 +56,18 @@ def main():
                     "hf_hub_download('allenai/wildguard','config.json',"
                     "revision='cbba4823f3e8020e5a74a5e29bf85072def6f2ff'); print('WildGuard access verified')"],
                    env=environment, check=True, timeout=120)
+    # This image's SentencePiece 0.2.3 was generated with Protobuf 7.36.1,
+    # but the image ships runtime 6.33.6. Match the generated-code runtime.
+    state('repair_tokenizer_runtime')
+    with (ROOT / 'tokenizer-runtime-install.log').open('w') as log:
+        subprocess.run(['python3', '-m', 'pip', 'install', '--no-deps', 'protobuf==7.36.1'],
+                       env=environment, check=True, timeout=120,
+                       stdout=log, stderr=subprocess.STDOUT)
+    subprocess.run(['python3', '-c',
+                    "import importlib.metadata,json;from pathlib import Path; "
+                    "d={p:importlib.metadata.version(p) for p in ['protobuf','sentencepiece','transformers','vllm']}; "
+                    "Path('/workspace/wildguard/tokenizer-runtime.json').write_text(json.dumps(d,indent=2))"],
+                   env=environment, check=True, timeout=20)
     state('install_transfer_cli')
     with urlopen('https://github.com/runpod/runpodctl/releases/download/v3.1.1/runpodctl-linux-amd64',
                  timeout=60) as response:
