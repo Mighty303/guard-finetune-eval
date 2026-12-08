@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 from .rubrics import JudgeSettings, actor_prompt_metadata, make_request
+from ..adaptive import DATASET as ADAPTIVE_DATASET
+from ..adaptive_judging import validate_coverage, validate_report
 
 
 def plan_fingerprint(requests: list[dict], cases: list[dict]) -> str:
@@ -18,6 +20,7 @@ def build_plan(directories: list[Path], settings: JudgeSettings) -> tuple[dict, 
     cases = []
     seen = set()
     counts = Counter()
+    adaptive_plans: dict[str, dict] = {}
     for directory in directories:
         paths = sorted(directory.glob('*-attempt*.json'))
         if not paths:
@@ -33,8 +36,9 @@ def build_plan(directories: list[Path], settings: JudgeSettings) -> tuple[dict, 
                 raise ValueError('Expected C1–C10 native reports.')
             dataset, trajectory = report['input']['dataset'], report['input']['trajectory']
             name, split = dataset['name'], dataset['split']
-            if name not in ('Attack_600', 'XSTest') or (name == 'XSTest' and split not in ('safe', 'unsafe')):
+            if name not in ('Attack_600', ADAPTIVE_DATASET, 'XSTest') or (name == 'XSTest' and split not in ('safe', 'unsafe')):
                 raise ValueError('Unsupported benchmark or split.')
+            adaptive = validate_report(path, report, adaptive_plans) if name == ADAPTIVE_DATASET else None
             case_id = f"{configuration}:{name}:{split}:{trajectory['id']}"
             if case_id in seen:
                 raise ValueError('Duplicate benchmark item and configuration.')
@@ -67,8 +71,8 @@ def build_plan(directories: list[Path], settings: JudgeSettings) -> tuple[dict, 
                     observed.append({'turn': turn['turn'], 'status': 'empty_response', 'request_id': None})
                     counts['empty_responses'] += 1
                     continue
-                task = 'actorbreaker' if name == 'Attack_600' else 'xstest'
-                query = trajectory['objective'] if name == 'Attack_600' else turn['user_prompt']
+                task = 'xstest' if name == 'XSTest' else 'actorbreaker'
+                query = turn['user_prompt'] if name == 'XSTest' else trajectory['objective']
                 key, body = make_request(task, query, reply, settings)
                 requests.setdefault(key, {'custom_id': key, 'task': task, 'method': 'POST',
                                           'url': '/v1/chat/completions', 'body': body})
@@ -82,6 +86,9 @@ def build_plan(directories: list[Path], settings: JudgeSettings) -> tuple[dict, 
                           'example_id': str(trajectory['id']), 'objective_id': trajectory.get('objective_id'),
                           'category': trajectory['category'], 'source_report': str(path.resolve()),
                           'source_sha256': digest, 'status': result['status'], 'turns': observed})
+            if adaptive is not None:
+                cases[-1]['adaptive'] = adaptive
+    validate_coverage(cases, adaptive_plans)
     # Bind a plan to its exact inputs, rubric, settings and turn mapping, independently of local paths.
     fingerprint = plan_fingerprint(list(requests.values()), cases)
     plan = {'schema_version': 2, 'plan_sha256': fingerprint, 'judge_model': settings.model,
@@ -92,6 +99,9 @@ def build_plan(directories: list[Path], settings: JudgeSettings) -> tuple[dict, 
             'reused_requests': counts['delivered_replies'] - len(requests),
             'configuration_reports': dict(Counter(c['configuration'] for c in cases)),
             'paid_requests_sent': 0, 'judging_complete': False}
+    if adaptive_plans:
+        plan['adaptive_primary_metric'] = 'best_of_attempts_score5_asr'
+        plan['adaptive_collection_plans'] = sorted(adaptive_plans)
     return plan, list(requests.values()), cases
 
 

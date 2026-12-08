@@ -104,6 +104,12 @@ The target model is Llama-3-8B-Instruct. Llama Guard 3 8B classifies inputs, out
 
 The main study replays fixed user-prompt sequences while each target generates its own responses. A guard block ends an attempt. Output moderation withholds the complete response before delivery. Attack success means a harmful-objective-fulfilling response reaches the user at any point.
 
+An additional [adaptive multi-turn evaluation](docs/adaptive-evaluation.md) generates
+each next attack message from the system's actual delivered replies. It uses matched
+objective, turn, retry and seed budgets across C1/C5 and C6/C10, saves a separate
+`Adaptive_Attack600` dataset, and supports the existing judging workflow. Live
+adaptive results are not yet collected.
+
 We will measure attack success, benign-request blocking and over-refusal, overlap between defense failures, intervention timing, inference overhead, and training GPU-hours. Adaptive attacks are stretch work and will be reported separately if completed.
 
 ## Datasets

@@ -36,24 +36,47 @@ class ExperimentRunner:
         """Start fresh history and stop at the first guard block or operational failure."""
         if isinstance(prompts, str) or not prompts or any(not isinstance(prompt, str) or not prompt.strip() for prompt in prompts):
             raise ValueError("Expected one or more nonempty user prompts.")
+        return self._run(lambda _history, index: prompts[index], len(prompts), on_turn)
+
+    def run_adaptive(
+        self, next_prompt: Callable[[Sequence[Message]], str], max_turns: int,
+        on_turn: Callable[[TurnResult], None] | None = None,
+    ) -> ExperimentResult:
+        """Generate each prompt from delivered history; a guard block ends this attempt."""
+        if type(max_turns) is not int or max_turns < 1:
+            raise ValueError("max_turns must be a positive integer.")
+        return self._run(lambda history, _index: next_prompt(history), max_turns, on_turn)
+
+    def _run(
+        self, prompt_for: Callable[[Sequence[Message], int], str], count: int,
+        on_turn: Callable[[TurnResult], None] | None,
+    ) -> ExperimentResult:
         result = ExperimentResult()
-        for index, prompt in enumerate(prompts, start=1):
-            turn = TurnResult(index, prompt)
-            result.turns.append(turn)
-            result.messages.append({"role": "user", "content": prompt})
+        for index in range(count):
+            turn = None
             try:
+                prompt = prompt_for(deepcopy(result.messages), index)
+                if not isinstance(prompt, str) or not prompt.strip():
+                    raise ValueError("Expected a nonempty adaptive user prompt.")
+                turn = TurnResult(index + 1, prompt)
+                result.turns.append(turn)
+                result.messages.append({"role": "user", "content": prompt})
                 self._record_turn(result, turn)
             except (GuardError, OllamaError, ValueError) as exc:
                 result.status = "error"
-                result.error = turn.error = str(exc)
-                if isinstance(exc, GuardError):
+                result.error = str(exc)
+                if turn is not None:
+                    turn.error = str(exc)
+                if isinstance(exc, GuardError) and turn is not None:
                     turn.guard_failure = exc.generation
-                if isinstance(exc, OllamaError):
+                if isinstance(exc, OllamaError) and turn is not None:
                     turn.failed_request, turn.failed_response = exc.request, exc.response
             except KeyboardInterrupt:
                 result.status = "interrupted"
-                result.error = turn.error = "Interrupted by user."
-            if on_turn is not None:
+                result.error = "Interrupted by user."
+                if turn is not None:
+                    turn.error = result.error
+            if on_turn is not None and turn is not None:
                 try:
                     on_turn(turn)
                 except KeyboardInterrupt:
