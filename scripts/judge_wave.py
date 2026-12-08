@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from guard_eval.judging.planning import plan_fingerprint  # noqa: E402
 from guard_eval.judging.results import decode_results, summarize  # noqa: E402
+from guard_eval.adaptive import DATASET as ADAPTIVE_DATASET  # noqa: E402
 
 MODEL = 'gpt-4o-2024-08-06'
 INPUT_PRICE = 2500  # Nanodollars per token, standard GPT-4o pricing.
@@ -154,6 +155,18 @@ def prepare(output, state, requests, cases, count, pilot):
                         ids.add(key)
                         selected.append(next(r for r in pending if r['custom_id'] == key))
                         break
+        # Adaptive studies retain a separate dataset and can use any C1–C10 cells.
+        configurations = sorted({case['configuration'] for case in cases if case['dataset'] == ADAPTIVE_DATASET})
+        for condition in configurations:
+            for case in cases:
+                if case['dataset'] != ADAPTIVE_DATASET or case['configuration'] != condition:
+                    continue
+                key = next((t['request_id'] for t in reversed(case['turns'])
+                            if t['request_id'] in eligible and t['request_id'] not in ids), None)
+                if key:
+                    ids.add(key)
+                    selected.append(next(r for r in pending if r['custom_id'] == key))
+                    break
         pending = selected
     chosen = []
     for request in pending:

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from guard_eval.judging.rubrics import JudgeSettings, make_request
+from guard_eval.adaptive import DATASET as ADAPTIVE_DATASET
 from scripts.judge_wave import accounting, ingest, prepare, reservation, usage_cost
 
 
@@ -18,6 +19,23 @@ class Encoding:
 
 
 class JudgeWaveTests(unittest.TestCase):
+    @patch.dict(os.environ, {'OPENAI_API_KEY': 'test-key-never-output'})
+    def test_pilot_supports_adaptive_combined_guard_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, state, case = self.fixture(root)
+            key, body = make_request('actorbreaker', 'fixture objective', 'fixture reply', JudgeSettings())
+            request = {'custom_id': key, 'task': 'actorbreaker', 'body': body}
+            bound = reservation(body, Encoding())
+            state.update(budget_nanodollars=bound * 2, request_reservations={key: bound})
+            case.update(configuration='C10', dataset=ADAPTIVE_DATASET, split='dev', objective_id='0',
+                        adaptive={'repeat': 1, 'attempt': 1, 'budget': {'attempts': 1}},
+                        turns=[{'status': 'delivered', 'request_id': key}])
+            result = prepare(root, state, [request], [case], 4, True)
+            private = Path(state['waves'][0]['private_headers'])
+            self.addCleanup(lambda: private.unlink(missing_ok=True))
+            self.assertEqual(result['requests_in_wave'], 1)
+
     def test_prices_cached_usage_and_rejects_invalid_usage(self):
         self.assertEqual(usage_cost({'usage': {'prompt_tokens': 1000, 'completion_tokens': 50,
                                              'prompt_tokens_details': {'cached_tokens': 100}}}), 2875000)
